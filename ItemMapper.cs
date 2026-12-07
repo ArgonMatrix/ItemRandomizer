@@ -620,8 +620,14 @@ namespace ItemRandomizer
             if (!item.isPlaceable())
                 return false;
 
+            if (item.HasTypeObject() && item.Category == -74)
+                return false;
+
             if (Game1.activeClickableMenu != null)
             {
+                if (Game1.activeClickableMenu is CraftingPage)
+                    return false;
+
                 if (Game1.activeClickableMenu is GameMenu)
                 {
                     GameMenu menu = (GameMenu)Game1.activeClickableMenu;
