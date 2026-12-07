@@ -1,0 +1,10 @@
+{
+    "Name": "Item Randomizer",
+    "Author": "ArgonMatrix",
+    "Version": "1.0.0",
+    "Description": "Randomizes all items in the game within their own item types.",
+    "UniqueID": "ArgonMatrix.ItemRandomizer",
+    "EntryDll": "ItemRandomizer.dll",
+    "MinimumApiVersion": "4.0.0",
+    "UpdateKeys": [ "Nexus:56561" ]
+}
