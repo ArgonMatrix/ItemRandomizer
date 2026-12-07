@@ -16,6 +16,7 @@ using StardewValley.GameData.Weapons;
 using StardewValley.GameData.Pants;
 using StardewValley.GameData.Shirts;
 using System.Globalization;
+using StardewValley.Extensions;
 
 namespace ItemRandomizer
 {
@@ -538,7 +539,7 @@ namespace ItemRandomizer
             if (originalItem == null)
                 return false;
 
-            if (originalItem.HasBeenInInventory || originalItem.IsRecipe)
+            if (originalItem.HasBeenInInventory || originalItem.IsRecipe || IsPlaceableWithMenuInactive(originalItem))
                 return false;
 
             // Check collection based on Item Type ID
@@ -611,6 +612,25 @@ namespace ItemRandomizer
 
             // Fallback
             return false;
+        }
+
+        // Hacky solution for placeable items continuously randomizing. Fix later
+        public static bool IsPlaceableWithMenuInactive(Item item)
+        {
+            if (!item.isPlaceable())
+                return false;
+
+            if (Game1.activeClickableMenu != null)
+            {
+                if (Game1.activeClickableMenu is GameMenu)
+                {
+                    GameMenu menu = (GameMenu)Game1.activeClickableMenu;
+                    if (menu.currentTab == GameMenu.craftingTab)
+                        return false;
+                }
+            }
+
+            return true;
         }
 
         // Checks if an item in a shop is mapped and provides the Qualified ID it's mapped to
