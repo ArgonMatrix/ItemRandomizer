@@ -1,4 +1,4 @@
-﻿# Description
+# Description
 
 Ever wanted to get Prismatic Shards from trees? Fish up some Ancient Fruit? The Item Randomizer allows you to do that and much, much more!
 
