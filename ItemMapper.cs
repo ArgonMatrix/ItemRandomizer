@@ -532,14 +532,14 @@ namespace ItemRandomizer
         }
 
         // Checks if an item is mapped and provides the Qualified ID it's mapped to if applicable
-        public static bool IsItemMapped(Item originalItem, out string mappedId)
+        public static bool IsItemMapped(Item originalItem, out string mappedId, bool isShopItem = false)
         {
             // Check if this item is applicable at all
             mappedId = "";
             if (originalItem == null)
                 return false;
 
-            if (originalItem.HasBeenInInventory || originalItem.IsRecipe || IsPlaceableWithMenuInactive(originalItem))
+            if (originalItem.HasBeenInInventory || originalItem.IsRecipe || IsPlaceableWithMenuInactive(originalItem, isShopItem))
                 return false;
 
             // Check collection based on Item Type ID
@@ -615,9 +615,9 @@ namespace ItemRandomizer
         }
 
         // Hacky solution for placeable items continuously randomizing. Fix later
-        public static bool IsPlaceableWithMenuInactive(Item item)
+        public static bool IsPlaceableWithMenuInactive(Item item, bool isShopItem)
         {
-            if (!item.isPlaceable())
+            if (!item.isPlaceable() || isShopItem)
                 return false;
 
             if (item.HasTypeObject() && item.Category == -74)
@@ -652,7 +652,7 @@ namespace ItemRandomizer
 
             // Create a copy of the item to check its mapping
             Item shopItem = ItemRegistry.Create(originalShopItem.ItemId);
-            if (IsItemMapped(shopItem, out string newShopItemId))
+            if (IsItemMapped(shopItem, out string newShopItemId, true))
             {
                 mappedId = newShopItemId;
                 return true;

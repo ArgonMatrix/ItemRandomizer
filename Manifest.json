@@ -1,7 +1,7 @@
 {
     "Name": "Item Randomizer",
     "Author": "ArgonMatrix",
-    "Version": "1.0.2",
+    "Version": "1.0.3",
     "Description": "Randomizes all items in the game within their own item types.",
     "UniqueID": "ArgonMatrix.ItemRandomizer",
     "EntryDll": "ItemRandomizer.dll",
