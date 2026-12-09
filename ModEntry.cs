@@ -5,6 +5,11 @@ using StardewModdingAPI.Events;
 using StardewModdingAPI.Utilities;
 using StardewValley;
 using HarmonyLib;
+using StardewValley.GameData.Museum;
+using Object = StardewValley.Object;
+using StardewValley.TerrainFeatures;
+using StardewValley.Extensions;
+using Microsoft.Xna.Framework.Input;
 
 namespace ItemRandomizer
 {
@@ -21,6 +26,15 @@ namespace ItemRandomizer
         public Dictionary<string, string> MappedShirts { get; set; } = new();
         public Dictionary<string, string> MappedHats { get; set; } = new();
         public List<string> ConfigWhitelist { get; set; } = new();
+        public List<PlacedItemInfo> ItemsPlacedByPlayer { get; set; } = new();
+    }
+
+    // Information to identify what kind of item has been placed and where
+    internal sealed class PlacedItemInfo
+    {
+        public string? LocationName { get; set; }
+        public Vector2 Position { get; set; }
+        public string? QualifiedItemId { get; set; }
     }
 
     /// <summary>The mod entry point.</summary>
@@ -48,6 +62,15 @@ namespace ItemRandomizer
             helper.Events.GameLoop.ReturnedToTitle += OnReturnToTitle;
             helper.Events.GameLoop.GameLaunched += OnGameLaunched;
             helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
+            helper.Events.GameLoop.Saving += OnSaving;
+
+            // Replacing/editing assets
+            helper.Events.Content.AssetRequested += OnAssetRequested;
+
+            // World changes
+            helper.Events.World.ObjectListChanged += OnObjectListChanged;
+            helper.Events.World.TerrainFeatureListChanged += OnTerrainFeatureListChanged;
+            helper.Events.World.DebrisListChanged += OnDebrisListChanged;
 
             // Harmony
             var harmony = new Harmony(this.ModManifest.UniqueID);
@@ -69,12 +92,219 @@ namespace ItemRandomizer
         {
             if (!ItemMapper.LoadMappings(this.Helper) || Config.ReRandomizeOnLoad)
                 Randomize();
+
+            ItemMapper.LoadOtherData(this.Helper);
         }
 
         // Clean up when exiting to title
         private void OnReturnToTitle(object? sender, ReturnedToTitleEventArgs e)
         {
             ItemMapper.CleanUp();
+        }
+
+        // Save certain data between sessions
+        private void OnSaving(object? sender, SavingEventArgs e)
+        {
+            ItemMapper.SaveOtherData(this.Helper);
+        }
+
+        // Edit/replace assets
+        private void OnAssetRequested(object? sender, AssetRequestedEventArgs e)
+        {
+            // Edit Museum Rewards
+            if (e.NameWithoutLocale.IsEquivalentTo("Data/MuseumRewards") && !ItemMapper.modifiedAssets.Contains("Data/MuseumRewards"))
+            {
+                e.Edit(asset =>
+                {
+                    var data = asset.AsDictionary<string, MuseumRewards>().Data;
+                    foreach ((string rewardId, MuseumRewards rewardData) in data)
+                    {
+                        // Skip rewards that are null or recipes
+                        if (rewardData.RewardItemId == null || rewardData.RewardItemIsRecipe)
+                            continue;
+
+                        // Remap rewards when necessary
+                        if (ItemMapper.IsItemMapped(ItemRegistry.Create(rewardData.RewardItemId), out string mappedId))
+                            rewardData.RewardItemId = mappedId;
+                    }
+
+                    ItemMapper.modifiedAssets.Add("Data/MuseumRewards");
+                });
+            }
+        }
+
+        // Handle when objects are added by the player
+        private void OnObjectListChanged(object? sender, ObjectListChangedEventArgs e)
+        {
+            foreach ((Vector2 coord, Object obj) in e.Added)
+            {
+                // Skip if this item is whitelisted
+                if (ItemMapper.whitelistedBigCraftableIds.Contains(obj.ItemId) || ItemMapper.whitelistedObjectIds.Contains(obj.ItemId) || ItemMapper.whitelistedItemTypes.Contains(obj.Type))
+                    continue;
+
+                // Add item to list of items placed by player if it's valid
+                PlacedItemInfo info = new() { LocationName = e.Location.NameOrUniqueName, Position = coord, QualifiedItemId = obj.QualifiedItemId };
+                if (obj.HasTypeBigCraftable() || obj.Type == "Crafting")
+                {
+                    ItemMapper.itemsPlacedByPlayer.Add(info);
+                }
+            }
+        }
+
+        // Handle when flooring, trees, or fruit trees are added by the player
+        private void OnTerrainFeatureListChanged(object? sender, TerrainFeatureListChangedEventArgs e)
+        {
+            // Skip checking if the new terrain features include things the player can't place
+            foreach ((Vector2 coord, TerrainFeature tf) in e.Added)
+            {
+                if (tf is Grass || tf is HoeDirt || (tf is LargeTerrainFeature && tf is not Bush) || tf is ResourceClump)
+                    return;
+            }
+
+            // When the player adds an item
+            foreach((Vector2 coord, TerrainFeature tf) in e.Added)
+            {
+                PlacedItemInfo info = new() { LocationName = e.Location.NameOrUniqueName, Position = coord };
+                // Flooring
+                if (tf is Flooring flooring)
+                {
+                    switch (flooring.whichFloor.ToString())
+                    {
+                        // Wood Floor
+                        case Flooring.wood:
+                            info.QualifiedItemId = "(O)328";
+                            break;
+                        // Stone Floor
+                        case Flooring.stone:
+                            info.QualifiedItemId = "(O)329";
+                            break;
+                        // Weathered Floor
+                        case Flooring.ghost:
+                            info.QualifiedItemId = "(O)331";
+                            break;
+                        // Crystal Floor
+                        case Flooring.iceTile:
+                            info.QualifiedItemId = "(O)333";
+                            break;
+                        // Straw Floor
+                        case Flooring.straw:
+                            info.QualifiedItemId = "(O)401";
+                            break;
+                        // Gravel Path
+                        case Flooring.gravel:
+                            info.QualifiedItemId = "(O)407";
+                            break;
+                        // Wood Path
+                        case Flooring.boardwalk:
+                            info.QualifiedItemId = "(O)405";
+                            break;
+                        // Crystal Path
+                        case Flooring.colored_cobblestone:
+                            info.QualifiedItemId = "(O)409";
+                            break;
+                        // Cobblestone Path
+                        case Flooring.cobblestone:
+                            info.QualifiedItemId = "(O)411";
+                            break;
+                        // Stepping Stone Path
+                        case Flooring.steppingStone:
+                            info.QualifiedItemId = "(O)415";
+                            break;
+                        // Brick Floor
+                        case Flooring.brick:
+                            info.QualifiedItemId = "(O)293";
+                            break;
+                        // Rustic Plank Floor
+                        case Flooring.plankFlooring:
+                            info.QualifiedItemId = "(O)840";
+                            break;
+                        // Stone Walkway Floor
+                        case Flooring.townFlooring:
+                            info.QualifiedItemId = "(O)841";
+                            break;
+                        default:
+                            break;
+                    }
+                }
+                // Trees
+                else if (tf is Tree tree)
+                {
+                    switch (tree.treeType.ToString())
+                    {
+                        // Acorn
+                        case Tree.bushyTree:
+                            info.QualifiedItemId = "(O)309";
+                            break;
+                        // Maple Seed
+                        case Tree.leafyTree:
+                            info.QualifiedItemId = "(O)310";
+                            break;
+                        // Pine Cone
+                        case Tree.pineTree:
+                            info.QualifiedItemId = "(O)311";
+                            break;
+                        // Mushroom Tree Seed
+                        case Tree.mushroomTree:
+                            info.QualifiedItemId = "(O)891";
+                            break;
+                        // Mahogany Seed
+                        case Tree.mahoganyTree:
+                            info.QualifiedItemId = "(O)292";
+                            break;
+                        // Mystic Tree Seed
+                        case Tree.mysticTree:
+                            info.QualifiedItemId = "(O)MysticTreeSeed";
+                            break;
+                        // Mossy Seed
+                        case Tree.greenRainTreeFern:
+                        case Tree.greenRainTreeBushy:
+                        case Tree.greenRainTreeLeafy:
+                            info.QualifiedItemId = "(O)MossySeed";
+                            break;
+                        default:
+                            break;
+                    }
+                }
+                // Fruit Trees
+                else if (tf is FruitTree fruitTree)
+                {
+                    info.QualifiedItemId = ItemRegistry.QualifyItemId(fruitTree.treeId.ToString());
+                }
+                // Tea Saplings
+                else if(tf is Bush bush && bush.size.Value == Bush.greenTeaBush)
+                {
+                    info.QualifiedItemId = "(O)251";
+                }
+
+                // Add info to list of items placed by the player if necessary
+                if (!String.IsNullOrEmpty(info.QualifiedItemId))
+                {
+                    ItemMapper.itemsPlacedByPlayer.Add(info);
+                }
+            }
+        }
+
+        // Check debris for items placed by the player
+        private void OnDebrisListChanged(object? sender, DebrisListChangedEventArgs e)
+        {
+            foreach (Debris debris in e.Added)
+            {
+                if (debris != null && ItemMapper.currentDebrisOrigins.Count > 0)
+                {
+                    string qualifiedDebrisId = ItemRegistry.QualifyItemId(debris.itemId.ToString());
+                    foreach (PlacedItemInfo info in ItemMapper.itemsPlacedByPlayer)
+                    {
+                        // If there's a match, mark HasBeenInInventory to true to prevent randomization
+                        if (info.LocationName == e.Location.NameOrUniqueName && ItemMapper.currentDebrisOrigins.Contains(info.Position) && info.QualifiedItemId == qualifiedDebrisId)
+                        {
+                            ItemMapper.placedItemDebrisIds.Add(info.QualifiedItemId);
+                            ItemMapper.currentDebrisOrigins.Remove(info.Position);
+                            ItemMapper.itemsPlacedByPlayer.Remove(info);
+                            break;
+                        }
+                    }
+                }
+            }
         }
 
         // Randomize all valid items and generate a spoiler log when the save is created

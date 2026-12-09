@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
@@ -17,6 +18,9 @@ using StardewValley.GameData.Pants;
 using StardewValley.GameData.Shirts;
 using System.Globalization;
 using StardewValley.Extensions;
+using StardewValley.Inventories;
+using StardewValley.Locations;
+using StardewValley.Objects;
 
 namespace ItemRandomizer
 {
@@ -51,6 +55,10 @@ namespace ItemRandomizer
 
         // Control Variables
         public static List<string> modifiedShopIds = new();
+        public static List<string> modifiedAssets = new();
+        public static List<PlacedItemInfo> itemsPlacedByPlayer = new();
+        public static List<Vector2> currentDebrisOrigins = new();
+        public static List<string> placedItemDebrisIds = new();
         private static Dictionary<string, string> mappedObjects = new();
         private static Dictionary<string, string> mappedBooks = new();
         private static Dictionary<string, string> mappedBigCraftables = new();
@@ -60,16 +68,16 @@ namespace ItemRandomizer
         private static Dictionary<string, string> mappedPants = new();
         private static Dictionary<string, string> mappedShirts = new();
         private static Dictionary<string, string> mappedHats = new();
-        private static List<string> whitelistedItemTypes = new() { "Litter", "Quest", "interactive" };
-        private static List<string> whitelistedObjectIds = new() { "30", "73", "79", "94", "102", "159", "160", "163", "326", "434", "449", "460", "461", "528", "590", "682", "747", "748", "775", "801", "803", "808", "842", "858", "880", "892", "922", "923", "924", "925", "927", "928", "929", "930", "CalicoEgg", "TroutDerbyTag", "GoldCoin", "PetLicense", "SeedSpot" };
-        private static List<string> whitelistedBigCraftableIds = new() { "0", "1", "2", "3", "4", "5", "6", "7", "22", "23", "26", "27", "28", "29", "31", "35", "36", "55", "56", "64", "65", "66", "67", "68", "69", "70", "72", "73", "74", "75", "76", "78", "79", "80", "81", "82", "84", "85", "86", "87", "88", "89", "94", "95", "96", "98", "99", "101", "106", "107", "111", "112", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "128", "141", "159", "160", "164", "174", "175", "219", "221", "246", "247", "262", "263", "278", "280" };
-        private static List<string> whitelistedWeapons = new() { "34", "47", "53", "66" };
-        private static List<string> whitelistedFurniture = new();
-        private static List<string> whitelistedBoots = new();
-        private static List<string> whitelistedPants = new();
-        private static List<string> whitelistedShirts = new();
-        private static List<string> whitelistedHats = new() { "71", "SteelPanHat", "GoldPanHat", "IridiumPanHat" };
-        private static List<string> configWhitelist = new();
+        public static List<string> whitelistedItemTypes = new() { "Litter", "Quest", "interactive" };
+        public static List<string> whitelistedObjectIds = new() { "30", "73", "79", "94", "102", "159", "160", "163", "326", "434", "449", "460", "461", "528", "590", "682", "747", "748", "775", "801", "803", "808", "842", "858", "880", "892", "922", "923", "924", "925", "927", "928", "929", "930", "CalicoEgg", "TroutDerbyTag", "GoldCoin", "PetLicense", "SeedSpot" };
+        public static List<string> whitelistedBigCraftableIds = new() { "0", "1", "2", "3", "4", "5", "6", "7", "22", "23", "26", "27", "28", "29", "31", "35", "36", "55", "56", "64", "65", "66", "67", "68", "69", "70", "72", "73", "74", "75", "76", "78", "79", "80", "81", "82", "84", "85", "86", "87", "88", "89", "94", "95", "96", "98", "99", "101", "106", "107", "111", "112", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "128", "141", "159", "160", "164", "174", "175", "219", "221", "246", "247", "262", "263", "278", "280" };
+        public static List<string> whitelistedWeapons = new() { "34", "47", "53", "66" };
+        public static List<string> whitelistedFurniture = new();
+        public static List<string> whitelistedBoots = new();
+        public static List<string> whitelistedPants = new();
+        public static List<string> whitelistedShirts = new();
+        public static List<string> whitelistedHats = new() { "71", "SteelPanHat", "GoldPanHat", "IridiumPanHat" };
+        public static List<string> configWhitelist = new();
         private static List<string> validItemQueries = new() { "DISH_OF_THE_DAY", "ALL_ITEMS", "RANDOM_ITEMS", "MONSTER_SLAYER_REWARDS" };
         private static List<string> flavoredItemIds = new() { "(O)340", "(O)342", "(O)344", "(O)348", "(O)350", "(O)447", "(O)812", "(O)SpecificBait", "(O)DriedFruit", "(O)DriedMushrooms", "(O)SmokedFish" };
         private static List<string> unqualifiedBookIds = new() { "PurpleBook", "SkillBook_0", "SkillBook_1", "SkillBook_2", "SkillBook_3", "SkillBook_4", "Book_Trash", "Book_Crabbing", "Book_Bombs", "Book_Roe", "Book_WildSeeds", "Book_Woodcutting", "Book_Defense", "Book_Friendship", "Book_Void", "Book_Speed", "Book_Marlon", "Book_PriceCatalogue", "Book_QueenOfSauce", "Book_Diamonds", "Book_Mystery", "Book_AnimalCatalogue", "Book_Speed2", "Book_Artifact", "Book_Horse", "Book_Grass" };
@@ -96,10 +104,13 @@ namespace ItemRandomizer
                 original: AccessTools.Method(typeof(Farmer), "addItemToInventory", new[] { typeof(Item) }),
                 prefix: new HarmonyMethod(typeof(ItemMapper), nameof(addItemToInventory_Prefix)));
 
-            // Patching InventoryMenu Constructor
+            // Patching ItemGrabMenu Constructors
             harmony.Patch(
-                original: AccessTools.Constructor(typeof(InventoryMenu), new[] { typeof(int), typeof(int), typeof(bool), typeof(IList<Item>), typeof(InventoryMenu.highlightThisItem), typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool) }),
-                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(InventoryMenu_Prefix)));
+                original: AccessTools.Constructor(typeof(ItemGrabMenu), new[] { typeof(IList<Item>), typeof(bool), typeof(bool), typeof(InventoryMenu.highlightThisItem), typeof(ItemGrabMenu.behaviorOnItemSelect), typeof(string), typeof(ItemGrabMenu.behaviorOnItemSelect), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(bool), typeof(int), typeof(Item), typeof(int), typeof(object), typeof(ItemExitBehavior), typeof(bool) }),
+                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(ItemGrabMenu_Prefix)));
+            harmony.Patch(
+                original: AccessTools.Constructor(typeof(ItemGrabMenu), new[] { typeof(IList<Item>), typeof(object) }),
+                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(ItemGrabMenu_Prefix)));
 
             // Patching ShopBuilder.GetShopStock
             harmony.Patch(
@@ -115,6 +126,14 @@ namespace ItemRandomizer
             harmony.Patch(
                 original: AccessTools.Method(typeof(ItemQueryResolver), "TryResolve", new[] { typeof(string), typeof(ItemQueryContext), typeof(ItemQuerySearchMode), typeof(string), typeof(int?), typeof(bool), typeof(HashSet<string>), typeof(Action<string, string>) }),
                 postfix: new HarmonyMethod(typeof(ItemMapper), nameof(TryResolve_Postfix)));
+
+            // Patching All Debris Constructors
+            foreach (var constructor in AccessTools.GetDeclaredConstructors(typeof(Debris)))
+            {
+                harmony.Patch(
+                    original: constructor,
+                    prefix: new HarmonyMethod(typeof(ItemMapper), nameof(Debris_Prefix)));
+            }
         }
 
         // Prefix the Farmer addItemToInventory method
@@ -122,6 +141,22 @@ namespace ItemRandomizer
         {
             if (item != null)
             {
+                // Skip this item if it's the item the player is trying to buy from a shop
+                if (Game1.activeClickableMenu is ShopMenu)
+                {
+                    ShopMenu menu = (ShopMenu)Game1.activeClickableMenu;
+                    if (menu.heldItem.QualifiedItemId == item.QualifiedItemId)
+                        return true;
+                }
+
+                // Skip this if its ID matches a placed item in the current debris stack
+                if (placedItemDebrisIds.Contains(item.QualifiedItemId))
+                {
+                    placedItemDebrisIds.Remove(item.QualifiedItemId);
+                    return true;
+                }
+
+                // Attempt to give mapped item
                 if (IsItemMapped(item, out string mappedId))
                 {
                     item = GenerateItemWithSameProperties(item, mappedId);
@@ -131,20 +166,38 @@ namespace ItemRandomizer
             return true;
         }
 
-        // Prefix the InventoryMenu constructor
-        private static bool InventoryMenu_Prefix(ref IList<Item> actualInventory)
+        // Prefix the ItemGrabMenu constructor
+        private static bool ItemGrabMenu_Prefix(ref IList<Item> inventory, ref object context)
         {
-            if (actualInventory == null)
+            if (inventory == null)
                 return true;
 
-            IList<Item> mappedItemList = new List<Item>(actualInventory);
+            // Handle specific contexts
+            switch (context)
+            {
+                // Chests
+                case Chest:
+                    return true;
+                // Museum Rewards
+                case LibraryMuseum:
+                    foreach (Item item in inventory)
+                    {
+                        item.HasBeenInInventory = true;
+                    }
+                    return true;
+            }
+
+            IList<Item> mappedItemList = new List<Item>(inventory);
             for (int i = 0; i < mappedItemList.Count; i++)
             {
                 Item item = mappedItemList[i];
                 if (item != null && IsItemMapped(item, out string mappedId))
+                {
                     mappedItemList[i] = GenerateItemWithSameProperties(item, mappedId);
+                    mappedItemList[i].HasBeenInInventory = true;
+                }
             }
-            actualInventory = mappedItemList;
+            inventory = mappedItemList;
 
             return true;
         }
@@ -161,6 +214,13 @@ namespace ItemRandomizer
                 // Remap random shop IDs if necessary
                 if (item.RandomItemId != null)
                     item.RandomItemId = MapRandomIdsForShop(item.RandomItemId);
+
+                // Specific check for Willy's targeted bait
+                if (shopId == "FishShop" && item.Id.StartsWith("FLAVORED_ITEM"))
+                {
+                    item.ItemId = "(O)SpecificBait";
+                    item.RandomItemId = null;
+                }
 
                 // Verify that this is a valid item to replace
                 if (IsShopItemMapped(item, out string mappedId))
@@ -269,7 +329,32 @@ namespace ItemRandomizer
                 return;
 
             if (IsItemMapped(__result, out string mappedId))
+            {
                 __result = GenerateItemWithSameProperties(__result, mappedId);
+                __result.HasBeenInInventory = true;
+            }
+        }
+
+        // Prefix all Debris constructors
+        private static bool Debris_Prefix(object[] __args, MethodBase __originalMethod)
+        {
+            // Get the index of the debrisOrigin parameter
+            ParameterInfo[] parameters = __originalMethod.GetParameters();
+            int index = Array.FindIndex(parameters, p => p.Name == "debrisOrigin");
+
+            // Pass the debrisOrigin vector to a variable where it can be accessed to check when a player breaks an item they placed
+            if (index >= 0)
+            {
+                object debrisOrigin = __args[index];
+                if (debrisOrigin is Vector2 debrisVector)
+                {
+                    float x = (float)Math.Floor(debrisVector.X / 64f);
+                    float y = (float)Math.Floor(debrisVector.Y / 64f);
+                    currentDebrisOrigins.Add(new Vector2() { X = x, Y = y });
+                }
+            }
+
+            return true;
         }
 
         // Map all items to each other within their respective types
@@ -539,7 +624,7 @@ namespace ItemRandomizer
             if (originalItem == null)
                 return false;
 
-            if (originalItem.HasBeenInInventory || originalItem.IsRecipe || IsPlaceableWithMenuInactive(originalItem, isShopItem))
+            if (originalItem.HasBeenInInventory || originalItem.IsRecipe)
                 return false;
 
             // Check collection based on Item Type ID
@@ -612,31 +697,6 @@ namespace ItemRandomizer
 
             // Fallback
             return false;
-        }
-
-        // Hacky solution for placeable items continuously randomizing. Fix later
-        public static bool IsPlaceableWithMenuInactive(Item item, bool isShopItem)
-        {
-            if (!item.isPlaceable() || isShopItem)
-                return false;
-
-            if (item.HasTypeObject() && item.Category == -74)
-                return false;
-
-            if (Game1.activeClickableMenu != null)
-            {
-                if (Game1.activeClickableMenu is CraftingPage)
-                    return false;
-
-                if (Game1.activeClickableMenu is GameMenu)
-                {
-                    GameMenu menu = (GameMenu)Game1.activeClickableMenu;
-                    if (menu.currentTab == GameMenu.craftingTab)
-                        return false;
-                }
-            }
-
-            return true;
         }
 
         // Checks if an item in a shop is mapped and provides the Qualified ID it's mapped to
@@ -754,7 +814,7 @@ namespace ItemRandomizer
         // Save randomized mappings to the file
         public static void SaveMappings(IModHelper helper)
         {
-            helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer", new SaveData
+            helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer_Mappings", new SaveData
             {
                 MappedObjects = mappedObjects,
                 MappedBooks = mappedBooks,
@@ -765,14 +825,23 @@ namespace ItemRandomizer
                 MappedPants = mappedPants,
                 MappedShirts = mappedShirts,
                 MappedHats = mappedHats,
-                ConfigWhitelist = configWhitelist
+                ConfigWhitelist = configWhitelist,
+            });
+        }
+
+        // Save other data that may be needed between sessions
+        public static void SaveOtherData(IModHelper helper)
+        {
+            helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData", new SaveData
+            {
+                ItemsPlacedByPlayer = itemsPlacedByPlayer
             });
         }
 
         // Attempt to load randomized mapping and return a bool depending on whether it's successful or not
         public static bool LoadMappings(IModHelper helper)
         {
-            var data = helper.Data.ReadSaveData<SaveData>("ArgonMatrix.ItemRandomizer");
+            var data = helper.Data.ReadSaveData<SaveData>("ArgonMatrix.ItemRandomizer_Mappings");
             if (data == null)
                 return false;
 
@@ -790,10 +859,26 @@ namespace ItemRandomizer
             return true;
         }
 
-        // Clear arbitrary data when exiting to tile
+        // Load other data relevant to this session
+        public static void LoadOtherData(IModHelper helper)
+        {
+            var data = helper.Data.ReadSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData");
+
+            if (data != null && data.ItemsPlacedByPlayer is List<PlacedItemInfo>)
+            {
+                itemsPlacedByPlayer = data.ItemsPlacedByPlayer;
+            }
+            else
+            {
+                itemsPlacedByPlayer = new();
+            }
+        }
+
+        // Clear relevant data when returning to title
         public static void CleanUp()
         {
             modifiedShopIds.Clear();
+            modifiedAssets.Clear();
             mappedObjects.Clear();
             mappedBooks.Clear();
             mappedBigCraftables.Clear();
@@ -804,6 +889,9 @@ namespace ItemRandomizer
             mappedShirts.Clear();
             mappedHats.Clear();
             configWhitelist.Clear();
+            itemsPlacedByPlayer.Clear();
+            currentDebrisOrigins.Clear();
+            placedItemDebrisIds.Clear();
         }
 
         // Convert a string to a hash value for randomization purposes using FNV-1a Hash algorithm

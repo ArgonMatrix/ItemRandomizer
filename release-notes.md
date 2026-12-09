@@ -1,4 +1,23 @@
-﻿## 1.0.3
+﻿## 1.0.4
+Released 08 December 2026
+
+**Changes**
+- The Targeted Bait sold in Willy's shop is now randomized
+
+**Bug Fixes**
+- Fixed shops occasionally displaying the incorrect item in their stock
+- Fixed Museum Rewards and Fishing Treasures re-randomizing when you added them to your inventory
+- Fixed Museum Rewards being able to be collected infinitely
+- Fixed an issue where certain items marked as "placeable" wouldn't correctly randomize in certain contexts
+- Fixed chests re-organizing themselves when a new item was added or removed from them
+- Fixed items bought from shops getting re-randomized when bought in full stacks or while using gamepad controls
+- Fixed being able to throw newly crafted items on the ground from the crafting menu to re-randomize them
+
+**Optimizations**
+- Switched from patching the InventoryMenu constructor to patching the ItemGrabMenu constructor for more consistency
+- Items placed by players are now tracked and checked for when Debris is created to prevent re-randomization more effectively
+
+## 1.0.3
 Hotfixed 07 December 2026
 
 - Fixed a bug where certain items in shops weren't randomizing correctly
