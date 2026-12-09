@@ -21,6 +21,7 @@ using StardewValley.Extensions;
 using StardewValley.Inventories;
 using StardewValley.Locations;
 using StardewValley.Objects;
+using StardewValley.TerrainFeatures;
 
 namespace ItemRandomizer
 {
@@ -832,6 +833,34 @@ namespace ItemRandomizer
         // Save other data that may be needed between sessions
         public static void SaveOtherData(IModHelper helper)
         {
+            // Check the items placed by the player for unnecessary entries first
+            for (int i = itemsPlacedByPlayer.Count - 1; i >= 0; i--)
+            {
+                PlacedItemInfo info = itemsPlacedByPlayer[i];
+                GameLocation location = Game1.getLocationFromName(info.LocationName);
+                Object placedObject = location.getObjectAtTile((int)info.Position.X, (int)info.Position.Y);
+                if (placedObject != null && placedObject.QualifiedItemId != info.QualifiedItemId)
+                {
+                    itemsPlacedByPlayer.RemoveAt(i);
+                    continue;
+                }
+                if (info.IsWildTree)
+                {
+                    if (location.terrainFeatures.TryGetValue(info.Position, out TerrainFeature tf))
+                    {
+                        if (tf is Tree tree && tree.growthStage.Value > Tree.seedStage)
+                        {
+                            itemsPlacedByPlayer.RemoveAt(i);
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        itemsPlacedByPlayer.RemoveAt(i);
+                    }
+                }
+            }
+
             helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData", new SaveData
             {
                 ItemsPlacedByPlayer = itemsPlacedByPlayer
@@ -875,7 +904,7 @@ namespace ItemRandomizer
         }
 
         // Clear relevant data when returning to title
-        public static void CleanUp()
+        public static void CleanUp(bool clearMappingsOnly = false)
         {
             modifiedShopIds.Clear();
             modifiedAssets.Clear();
@@ -889,9 +918,13 @@ namespace ItemRandomizer
             mappedShirts.Clear();
             mappedHats.Clear();
             configWhitelist.Clear();
-            itemsPlacedByPlayer.Clear();
-            currentDebrisOrigins.Clear();
-            placedItemDebrisIds.Clear();
+
+            if (!clearMappingsOnly)
+            {
+                itemsPlacedByPlayer.Clear();
+                currentDebrisOrigins.Clear();
+                placedItemDebrisIds.Clear();
+            }
         }
 
         // Convert a string to a hash value for randomization purposes using FNV-1a Hash algorithm

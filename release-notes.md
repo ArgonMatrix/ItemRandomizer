@@ -1,4 +1,12 @@
-﻿## 1.0.4
+﻿## 1.0.5
+Hotfixed 09 December 2026
+
+- Fixed cases where items that the player placed were being kept in memory even after they were removed
+- Fixed some items being flagged as having been placed by the player when they weren't
+- Fixed unnecessary tracking of invalid debris
+- Fixed "Re-Randomize On Load" config option not functioning properly
+
+## 1.0.4
 Released 08 December 2026
 
 **Changes**

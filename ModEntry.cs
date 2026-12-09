@@ -35,6 +35,7 @@ namespace ItemRandomizer
         public string? LocationName { get; set; }
         public Vector2 Position { get; set; }
         public string? QualifiedItemId { get; set; }
+        public bool IsWildTree { get; set; } = false;
     }
 
     /// <summary>The mod entry point.</summary>
@@ -42,6 +43,10 @@ namespace ItemRandomizer
     {
         // Load config
         internal ModConfig Config;
+
+        // Debug
+        internal KeybindList debugKey = KeybindList.Parse("Q");
+        internal bool enableDebug = false;
 
         /*********
         ** Public methods
@@ -72,6 +77,9 @@ namespace ItemRandomizer
             helper.Events.World.TerrainFeatureListChanged += OnTerrainFeatureListChanged;
             helper.Events.World.DebrisListChanged += OnDebrisListChanged;
 
+            // Input
+            helper.Events.Input.ButtonPressed += OnButtonPressed;
+
             // Harmony
             var harmony = new Harmony(this.ModManifest.UniqueID);
             ItemMapper.Apply(harmony);
@@ -80,6 +88,18 @@ namespace ItemRandomizer
         /*********
         ** Private methods
         *********/
+
+        // Debug Key
+        private void OnButtonPressed(object? sender, ButtonPressedEventArgs e)
+        {
+            // Exit if no file is loaded
+            if (!Context.IsWorldReady || !enableDebug)
+                return;
+
+            // Exit if a different button is being pressed
+            if (!debugKey.JustPressed())
+                return;
+        }
 
         // Initialize
         private void OnSaveCreating(object? sender, SaveCreatingEventArgs e)
@@ -136,6 +156,10 @@ namespace ItemRandomizer
         // Handle when objects are added by the player
         private void OnObjectListChanged(object? sender, ObjectListChangedEventArgs e)
         {
+            // Skip if the object being added isn't in the same location as the player
+            if (!e.IsCurrentLocation)
+                return;
+
             foreach ((Vector2 coord, Object obj) in e.Added)
             {
                 // Skip if this item is whitelisted
@@ -154,6 +178,10 @@ namespace ItemRandomizer
         // Handle when flooring, trees, or fruit trees are added by the player
         private void OnTerrainFeatureListChanged(object? sender, TerrainFeatureListChangedEventArgs e)
         {
+            // Skip if the terrain feature being added isn't in the same location as the player
+            if (!e.IsCurrentLocation)
+                return;
+
             // Skip checking if the new terrain features include things the player can't place
             foreach ((Vector2 coord, TerrainFeature tf) in e.Added)
             {
@@ -229,6 +257,7 @@ namespace ItemRandomizer
                 // Trees
                 else if (tf is Tree tree)
                 {
+                    info.IsWildTree = true;
                     switch (tree.treeType.ToString())
                     {
                         // Acorn
@@ -292,25 +321,32 @@ namespace ItemRandomizer
                 if (debris != null && ItemMapper.currentDebrisOrigins.Count > 0)
                 {
                     string qualifiedDebrisId = ItemRegistry.QualifyItemId(debris.itemId.ToString());
-                    foreach (PlacedItemInfo info in ItemMapper.itemsPlacedByPlayer)
+
+                    for (int i = ItemMapper.itemsPlacedByPlayer.Count - 1; i >= 0; i--)
                     {
-                        // If there's a match, mark HasBeenInInventory to true to prevent randomization
-                        if (info.LocationName == e.Location.NameOrUniqueName && ItemMapper.currentDebrisOrigins.Contains(info.Position) && info.QualifiedItemId == qualifiedDebrisId)
+                        PlacedItemInfo info = ItemMapper.itemsPlacedByPlayer[i];
+                        // If there's a match, update the info accordingly
+                        if (info.LocationName == e.Location.NameOrUniqueName && ItemMapper.currentDebrisOrigins.Contains(info.Position))
                         {
-                            ItemMapper.placedItemDebrisIds.Add(info.QualifiedItemId);
-                            ItemMapper.currentDebrisOrigins.Remove(info.Position);
-                            ItemMapper.itemsPlacedByPlayer.Remove(info);
-                            break;
+                            if (info.QualifiedItemId == qualifiedDebrisId)
+                            {
+                                ItemMapper.placedItemDebrisIds.Add(info.QualifiedItemId);
+                                ItemMapper.itemsPlacedByPlayer.RemoveAt(i);
+                            }
                         }
                     }
                 }
             }
+
+            // Clear debris origins once finished
+            ItemMapper.currentDebrisOrigins.Clear();
         }
 
         // Randomize all valid items and generate a spoiler log when the save is created
         private void Randomize()
         {
             ItemMapper.LoadConfigWhitelist();
+            ItemMapper.CleanUp(clearMappingsOnly: true);
             ItemMapper.MapItems();
             if (Config.GenerateSpoilerLog)
                 ItemMapper.GenerateSpoilerLog(this.Helper, this.Monitor);
