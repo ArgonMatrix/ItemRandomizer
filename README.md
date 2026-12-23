@@ -18,10 +18,9 @@ This mod shuffles every item in the game within their own categories (Objects wi
 - Items that existed in your inventory or chests before you installed the mod will not be affected.
 - Certain items will never be randomized, including tools, unobtainable items, and items that can only be obtained once. This is to prevent items from becoming unobtainable. There will always be a source for every item, even if it isn't easily found.
 - You can generate a spoiler log for your file, which will tell you exactly how all the items have been shuffled in case you need guidance on where to find something specific.
-- **Note:** Currently, the randomizer does **not** guarantee that progress through the game is possible. In particular, completing the Community Center may not always be possible. Given the variety of options available, becoming stuck is unlikely, but be aware that it can happen. In extreme cases, there is an option to re-randomize your farm with different options in the config file.
 
 # Compatibility
 
-- Works with Stardew Valley 1.6.15 on Windows. Linux and macOS should be fine but haven't been tested.
+- Works with Stardew Valley 1.6.15 on Windows & macOS. Linux is currently untested.
 - Works in single player. Untested in multiplayer.
 - Should work with Content Patcher mods that add other items to the game, but this may vary from mod to mod.

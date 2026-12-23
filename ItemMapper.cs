@@ -22,6 +22,13 @@ using StardewValley.Inventories;
 using StardewValley.Locations;
 using StardewValley.Objects;
 using StardewValley.TerrainFeatures;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using StardewValley.Network;
+using StardewValley.GameData.Machines;
+using StardewValley.Characters;
+using Force.DeepCloner;
+using static StardewValley.Menus.CharacterCustomization;
 
 namespace ItemRandomizer
 {
@@ -54,12 +61,18 @@ namespace ItemRandomizer
             }
         }
 
-        // Control Variables
+        // Keys for Mod Data
+        private const string markRandomizedKey = "ArgonMatrix.ItemRandomizer.IsRandomized";
+        private const string crystalariumOutputKey = "ArgonMatrix.ItemRandomizer.IsCrystalariumOutput";
+        private const string relocatedObjectKey = "ArgonMatrix.ItemRandomizer.HasBeenRelocated";
+
+        // Tracking Variables
         public static List<string> modifiedShopIds = new();
         public static List<string> modifiedAssets = new();
         public static List<PlacedItemInfo> itemsPlacedByPlayer = new();
-        public static List<Vector2> currentDebrisOrigins = new();
         public static List<string> placedItemDebrisIds = new();
+
+        // Randomized mappings for each category (and their reverse lookup dictionaries)
         private static Dictionary<string, string> mappedObjects = new();
         private static Dictionary<string, string> mappedBooks = new();
         private static Dictionary<string, string> mappedBigCraftables = new();
@@ -69,29 +82,33 @@ namespace ItemRandomizer
         private static Dictionary<string, string> mappedPants = new();
         private static Dictionary<string, string> mappedShirts = new();
         private static Dictionary<string, string> mappedHats = new();
-        public static List<string> whitelistedItemTypes = new() { "Litter", "Quest", "interactive" };
-        public static List<string> whitelistedObjectIds = new() { "30", "73", "79", "94", "102", "159", "160", "163", "326", "434", "449", "460", "461", "528", "590", "682", "747", "748", "775", "801", "803", "808", "842", "858", "880", "892", "922", "923", "924", "925", "927", "928", "929", "930", "CalicoEgg", "TroutDerbyTag", "GoldCoin", "PetLicense", "SeedSpot" };
-        public static List<string> whitelistedBigCraftableIds = new() { "0", "1", "2", "3", "4", "5", "6", "7", "22", "23", "26", "27", "28", "29", "31", "35", "36", "55", "56", "64", "65", "66", "67", "68", "69", "70", "72", "73", "74", "75", "76", "78", "79", "80", "81", "82", "84", "85", "86", "87", "88", "89", "94", "95", "96", "98", "99", "101", "106", "107", "111", "112", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "128", "141", "159", "160", "164", "174", "175", "219", "221", "246", "247", "262", "263", "278", "280" };
-        public static List<string> whitelistedWeapons = new() { "34", "47", "53", "66" };
-        public static List<string> whitelistedFurniture = new();
-        public static List<string> whitelistedBoots = new();
-        public static List<string> whitelistedPants = new();
-        public static List<string> whitelistedShirts = new();
-        public static List<string> whitelistedHats = new() { "71", "SteelPanHat", "GoldPanHat", "IridiumPanHat" };
+        private static Dictionary<string, string> reverseMappedObjects = new();
+        private static Dictionary<string, string> reverseMappedBooks = new();
+        private static Dictionary<string, string> reverseMappedBigCraftables = new();
+        private static Dictionary<string, string> reverseMappedWeapons = new();
+        private static Dictionary<string, string> reverseMappedFurniture = new();
+        private static Dictionary<string, string> reverseMappedBoots = new();
+        private static Dictionary<string, string> reverseMappedPants = new();
+        private static Dictionary<string, string> reverseMappedShirts = new();
+        private static Dictionary<string, string> reverseMappedHats = new();
+
+        // Other data saved to the player's file
+        public static Dictionary<string, RandomizerDiscovery> discoveries = new();
         public static List<string> configWhitelist = new();
-        private static List<string> validItemQueries = new() { "DISH_OF_THE_DAY", "ALL_ITEMS", "RANDOM_ITEMS", "MONSTER_SLAYER_REWARDS" };
-        private static List<string> flavoredItemIds = new() { "(O)340", "(O)342", "(O)344", "(O)348", "(O)350", "(O)447", "(O)812", "(O)SpecificBait", "(O)DriedFruit", "(O)DriedMushrooms", "(O)SmokedFish" };
-        private static List<string> unqualifiedBookIds = new() { "PurpleBook", "SkillBook_0", "SkillBook_1", "SkillBook_2", "SkillBook_3", "SkillBook_4", "Book_Trash", "Book_Crabbing", "Book_Bombs", "Book_Roe", "Book_WildSeeds", "Book_Woodcutting", "Book_Defense", "Book_Friendship", "Book_Void", "Book_Speed", "Book_Marlon", "Book_PriceCatalogue", "Book_QueenOfSauce", "Book_Diamonds", "Book_Mystery", "Book_AnimalCatalogue", "Book_Speed2", "Book_Artifact", "Book_Horse", "Book_Grass" };
-        private static List<string> gingerIslandObjectIds = new() { "69", "91", "289", "820", "821", "822", "823", "824", "825", "826", "827", "828", "829", "830", "831", "832", "833", "834", "835", "836", "837", "838", "848", "851", "852", "857", "860", "861", "862", "863", "872", "873", "886", "889", "890", "891", "896", "898", "899", "900", "901", "902", "903", "904", "905", "906", "907", "908", "909", "910", "911", "913", "915", "917", "918", "919", "920", "BlueGrassStarter" };
-        private static List<string> gingerIslandBigCraftableIds = new() { "231", "254", "256", "264", "265", "275", "MiniForge" };
-        private static List<string> uncookableCookingItemNames = new() { "Magic Rock Candy", "Piña Colada", "Life Elixir", "Oil of Garlic" };
-        private static List<string> uncraftableCraftingItemNames = new() { "Acorn", "Maple Seed", "Pine Cone", "Energy Tonic", "Muscle Remedy", "Coffee", "Mahogany Seed", "Mushroom Tree Seed", "Fireworks (Red)", "Fireworks (Purple)", "Fireworks (Green)", "Galaxy Soul", "Horse Flute", "Mossy Seed" };
-        private static List<string> craftableSeeds = new() { "Spring Seeds", "Summer Seeds", "Fall Seeds", "Winter Seeds", "Ancient Seeds", "Fiber Seeds", "Mystic Tree Seed", "Tea Sapling" };
-        private static List<string> seedsWithoutType = new() { "Acorn", "Maple Seed", "Pine Cone", "Cherry Sapling", "Apricot Sapling", "Orange Sapling", "Peach Sapling", "Pomegranate Sapling", "Apple Sapling", "Mahogany Seed", "Banana Sapling", "Mango Sapling", "Mushroom Tree Seed", "Mossy Seed" };
-        private static List<string> forageThatCountsAsCrops = new() { "Cactus Fruit", "Grape" };
-        private static List<string> forageWithoutContextTag = new() { "Salmonberry" }; 
-        private static int minSellPriceForItemWithoutValue = 1000;
-        private static int maxSellPriceForItemWithoutValue = 25000;
+        private static List<string> potentialFlavors = new();
+        public static bool areBundlesRandomized = false;
+
+        // Collections used to determine logical validity when creating the random mappings
+        private static Dictionary<string, List<string>> craftingIdsWithIngredients = new();
+        private static Dictionary<string, List<string>> cookingIdsWithIngredients = new();
+        private static Dictionary<string, SourceRestrictions> bundleDonations = new();
+        private static Dictionary<string, ItemAttributes> itemAttributes = new();
+        private static HashSet<string> restrictedMuseumDonations = new();
+
+        // Important constants
+        public static int minSellPriceForItemWithoutValue = 1000;
+        public static int maxSellPriceForItemWithoutValue = 25000;
+        
 
         // Hash Values for FNV-1a Hash
         private static readonly uint FNV_OffsetBasis = 2166136261;
@@ -100,10 +117,24 @@ namespace ItemRandomizer
         // Harmony Patches
         public static void Apply(Harmony harmony)
         {
-            // Patching Farmer.addItemToInventory
+            MethodBase originalMethod = AccessTools.Method(typeof(Farmer), "addItemToInventoryBool", new[] { typeof(Item), typeof(bool) });
+            // Patching Farmer.addItemToInventoryBool
+            if (originalMethod == null)
+                Monitor.Log("Could not find Farmer.addItemToInventoryBool", LogLevel.Error);
+            else
+            {
+                harmony.Patch(
+                    original: originalMethod,
+                    prefix: new HarmonyMethod(typeof(ItemMapper), nameof(addItemToInventory_Prefix)));
+            }
+
+            // Patching Farmer.couldInventoryAcceptThisItem methods
             harmony.Patch(
-                original: AccessTools.Method(typeof(Farmer), "addItemToInventory", new[] { typeof(Item) }),
-                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(addItemToInventory_Prefix)));
+                original: AccessTools.Method(typeof(Farmer), "couldInventoryAcceptThisItem", new[] { typeof(Item) }),
+                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(couldInventoryAcceptThisItem_Prefix)));
+            harmony.Patch(
+                original: AccessTools.Method(typeof(Farmer), "couldInventoryAcceptThisItem", new[] { typeof(string), typeof(int), typeof(int) }),
+                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(couldInventoryAcceptThisItemId_Prefix)));
 
             // Patching ItemGrabMenu Constructors
             harmony.Patch(
@@ -112,11 +143,6 @@ namespace ItemRandomizer
             harmony.Patch(
                 original: AccessTools.Constructor(typeof(ItemGrabMenu), new[] { typeof(IList<Item>), typeof(object) }),
                 prefix: new HarmonyMethod(typeof(ItemMapper), nameof(ItemGrabMenu_Prefix)));
-
-            // Patching ShopBuilder.GetShopStock
-            harmony.Patch(
-                original: AccessTools.Method(typeof(ShopBuilder), "GetShopStock", new[] { typeof(string), typeof(ShopData) }),
-                prefix: new HarmonyMethod(typeof(ItemMapper), nameof(GetShopStock_Prefix)));
 
             // Patching CraftingRecipe.createItem
             harmony.Patch(
@@ -127,14 +153,6 @@ namespace ItemRandomizer
             harmony.Patch(
                 original: AccessTools.Method(typeof(ItemQueryResolver), "TryResolve", new[] { typeof(string), typeof(ItemQueryContext), typeof(ItemQuerySearchMode), typeof(string), typeof(int?), typeof(bool), typeof(HashSet<string>), typeof(Action<string, string>) }),
                 postfix: new HarmonyMethod(typeof(ItemMapper), nameof(TryResolve_Postfix)));
-
-            // Patching All Debris Constructors
-            foreach (var constructor in AccessTools.GetDeclaredConstructors(typeof(Debris)))
-            {
-                harmony.Patch(
-                    original: constructor,
-                    prefix: new HarmonyMethod(typeof(ItemMapper), nameof(Debris_Prefix)));
-            }
         }
 
         // Prefix the Farmer addItemToInventory method
@@ -146,24 +164,59 @@ namespace ItemRandomizer
                 if (Game1.activeClickableMenu is ShopMenu)
                 {
                     ShopMenu menu = (ShopMenu)Game1.activeClickableMenu;
-                    if (menu.heldItem.QualifiedItemId == item.QualifiedItemId)
+                    if (menu.heldItem?.QualifiedItemId == item.QualifiedItemId)
+                    {
+                        AddDiscovery(item, isShopItem: true);
                         return true;
+                    }
                 }
 
                 // Skip this if its ID matches a placed item in the current debris stack
                 if (placedItemDebrisIds.Contains(item.QualifiedItemId))
                 {
                     placedItemDebrisIds.Remove(item.QualifiedItemId);
+                    AddDiscovery(item, isPlacedItem: true);
                     return true;
                 }
 
+                // Special case for Crab Pots
+                if (item.QualifiedItemId == "(O)710")
+                {
+                    AddDiscovery(item, isPlacedItem: true);
+                    return true;
+                }
+                
+                // Attempt to log this item as discovered
+                AddDiscovery(item);
+                
+                // Skip this item if it's already been randomized
+                if (HasBeenRandomized(item))
+                    return true;
+                
                 // Attempt to give mapped item
                 if (IsItemMapped(item, out string mappedId))
                 {
                     item = GenerateItemWithSameProperties(item, mappedId);
+                    MarkAsRandomized(item);
                 }
             }
 
+            return true;
+        }
+
+        // Prefix the first Farmer couldInventoryAcceptThisItem method
+        private static bool couldInventoryAcceptThisItem_Prefix(ref Item item)
+        {
+            if (IsItemMapped(item, out string mappedId))
+                item = GenerateItemWithSameProperties(item, mappedId);
+            return true;
+        }
+
+        // Prefix the second Farmer couldInventoryAcceptThisItem method
+        private static bool couldInventoryAcceptThisItemId_Prefix(ref string id)
+        {
+            if (IsItemMapped(ItemRegistry.Create(id), out string mappedId))
+                id = mappedId;
             return true;
         }
 
@@ -183,7 +236,14 @@ namespace ItemRandomizer
                 case LibraryMuseum:
                     foreach (Item item in inventory)
                     {
-                        item.HasBeenInInventory = true;
+                        MarkAsRandomized(item);
+                    }
+                    return true;
+                // Community Center Bundles
+                case JunimoNoteMenu:
+                    foreach (Item item in inventory)
+                    {
+                        MarkAsRandomized(item);
                     }
                     return true;
             }
@@ -195,7 +255,7 @@ namespace ItemRandomizer
                 if (item != null && IsItemMapped(item, out string mappedId))
                 {
                     mappedItemList[i] = GenerateItemWithSameProperties(item, mappedId);
-                    mappedItemList[i].HasBeenInInventory = true;
+                    MarkAsRandomized(mappedItemList[i]);
                 }
             }
             inventory = mappedItemList;
@@ -203,96 +263,8 @@ namespace ItemRandomizer
             return true;
         }
 
-        // Prefix the ShopBuilder GetShopStock method
-        private static bool GetShopStock_Prefix(ref string shopId, ref ShopData shop)
-        {
-            // Return if this shop has been modified already
-            if (modifiedShopIds.Contains(shopId))
-                return true;
-
-            foreach (ShopItemData item in shop.Items)
-            {
-                // Remap random shop IDs if necessary
-                if (item.RandomItemId != null)
-                    item.RandomItemId = MapRandomIdsForShop(item.RandomItemId);
-
-                // Specific check for Willy's targeted bait
-                if (shopId == "FishShop" && item.Id.StartsWith("FLAVORED_ITEM"))
-                {
-                    item.ItemId = "(O)SpecificBait";
-                    item.RandomItemId = null;
-                }
-
-                // Verify that this is a valid item to replace
-                if (IsShopItemMapped(item, out string mappedId))
-                {
-                    item.ItemId = mappedId;
-
-                    // Changed ItemId into a flavored item query if necessary
-                    if (flavoredItemIds.Contains(mappedId))
-                    {
-                        string randomFlavor = GetRandomFlavor().QualifiedItemId;
-                        string flavoredItem = "";
-
-                        switch (mappedId)
-                        {
-                            case "(O)340":
-                                flavoredItem = "Honey";
-                                break;
-                            case "(O)342":
-                                flavoredItem = "Pickle";
-                                break;
-                            case "(O)344":
-                                flavoredItem = "Jelly";
-                                break;
-                            case "(O)348":
-                                flavoredItem = "Wine";
-                                break;
-                            case "(O)350":
-                                flavoredItem = "Juice";
-                                break;
-                            case "(O)447":
-                                flavoredItem = "AgedRoe (O)812";
-                                break;
-                            case "(O)812":
-                                flavoredItem = "Roe";
-                                break;
-                            case "(O)SpecificBait":
-                                flavoredItem = "Bait";
-                                break;
-                            case "(O)DriedFruit":
-                                flavoredItem = "DriedFruit";
-                                break;
-                            case "(O)DriedMushrooms":
-                                flavoredItem = "DriedMushroom";
-                                break;
-                            case "(O)SmokedFish":
-                                flavoredItem = "SmokedFish";
-                                break;
-                            default:
-                                flavoredItem = "Wine";
-                                break;
-                        }
-
-                        item.ItemId = $"FLAVORED_ITEM {flavoredItem} {randomFlavor}";
-                    }
-
-                    // Randomize item's sell price between two values (rounding to the nearest 100) if it has no sell price by default
-                    if (ItemRegistry.Create(mappedId).salePrice() <= 1 && item.TradeItemId == null)
-                    {
-                        Random r = Utility.CreateRandom(Game1.uniqueIDForThisGame, HashString(mappedId));
-                        item.Price = (int)Math.Round(r.Next(minSellPriceForItemWithoutValue, maxSellPriceForItemWithoutValue) / 1000d, 0) * 1000;
-                    }
-                }
-
-            }
-
-            modifiedShopIds.Add(shopId);
-            return true;
-        }
-
-        // Helper function for GetShopStock_Prefix
-        private static List<string> MapRandomIdsForShop(List<string> randomIds)
+        // Helper function for remapping shopdata
+        public static List<string> MapRandomIdsForShop(List<string> randomIds)
         {
             List<string> mappedRandomIds = new();
             foreach (string id in randomIds)
@@ -313,12 +285,15 @@ namespace ItemRandomizer
         private static void TryResolve_Postfix(ref string query, ref ItemQueryResult[] __result)
         {
             string itemQuery = query;
-            if (validItemQueries.Any(validQuery => itemQuery.StartsWith(validQuery)))
+            if (Filter.validItemQueries.Any(validQuery => itemQuery.StartsWith(validQuery)))
             {
                 for (int i = 0; i < __result.Count(); i++)
                 {
                     if (IsItemMapped((Item)__result[i].Item, out string mappedId))
+                    {
                         __result[i].Item = ItemRegistry.Create(mappedId);
+                        MarkAsRandomized((Item)__result[i].Item);
+                    }
                 }
             }
         }
@@ -332,192 +307,771 @@ namespace ItemRandomizer
             if (IsItemMapped(__result, out string mappedId))
             {
                 __result = GenerateItemWithSameProperties(__result, mappedId);
-                __result.HasBeenInInventory = true;
+                MarkAsRandomized(__result);
             }
-        }
-
-        // Prefix all Debris constructors
-        private static bool Debris_Prefix(object[] __args, MethodBase __originalMethod)
-        {
-            // Get the index of the debrisOrigin parameter
-            ParameterInfo[] parameters = __originalMethod.GetParameters();
-            int index = Array.FindIndex(parameters, p => p.Name == "debrisOrigin");
-
-            // Pass the debrisOrigin vector to a variable where it can be accessed to check when a player breaks an item they placed
-            if (index >= 0)
-            {
-                object debrisOrigin = __args[index];
-                if (debrisOrigin is Vector2 debrisVector)
-                {
-                    float x = (float)Math.Floor(debrisVector.X / 64f);
-                    float y = (float)Math.Floor(debrisVector.Y / 64f);
-                    currentDebrisOrigins.Add(new Vector2() { X = x, Y = y });
-                }
-            }
-
-            return true;
         }
 
         // Map all items to each other within their respective types
-        public static void MapItems()
+        public static void MapItems(IModHelper helper)
         {
-            // (O) Items + Books
-            if (Config.RandomizeObjects)
+            // Progress message
+            Monitor.Log("Randomization in progress. Please wait...", LogLevel.Debug);
+
+            // Load the current cooking/crafting data in the appropriate format
+            FormatRecipeData(isCookingData: true);
+            FormatRecipeData(isCookingData: false);
+
+            // Load the relevant data for the Community Center bundles
+            FormatBundleDonations();
+
+            // Load custom item data to check against Community Center bundles
+            string fileName = "Objects.json";
+            string folderPath = Path.Combine(helper.DirectoryPath, "Item Data");
+            string filePath = Path.Combine(folderPath, fileName);
+            if (File.Exists(filePath))
             {
-                List<string> objectKeys = new();
-                List<string> bookKeys = new();
-                foreach (KeyValuePair<string, ObjectData> obj in Game1.objectData)
+                try
                 {
-                    if (!IsItemValidToRandomize(obj.Value))
-                        continue;
-
-                    if (IsItemNameWhitelisted(obj.Value.Name))
-                        continue;
-
-                    if (!Config.IncludeGingerIsland && gingerIslandObjectIds.Contains(obj.Key))
-                        continue;
-
-                    if (!whitelistedItemTypes.Contains(obj.Value.Type) && !whitelistedObjectIds.Contains(obj.Key) && !unqualifiedBookIds.Contains(obj.Key)) 
-                        objectKeys.Add(obj.Key);
-                    else if (unqualifiedBookIds.Contains(obj.Key))
-                        bookKeys.Add(obj.Key);
+                    itemAttributes = JsonSerializer.Deserialize<Dictionary<string, ItemAttributes>>(File.ReadAllText(filePath));
                 }
-                MapSpecificCollection("(O)", objectKeys, mappedObjects);
-                if (Config.RandomizeBooks)
-                    MapSpecificCollection("(O)", bookKeys, mappedBooks);
+                catch (Exception e)
+                {
+                    Monitor.Log($"Could not parse data in {filePath}: {e}", LogLevel.Error);
+                }
+            }
+            else
+            {
+                Monitor.Log($"Could not locate important file \"{filePath}\". Randomization may not follow logical expectations as a result.", LogLevel.Error);
             }
 
             // (BC) Items
             if (Config.RandomizeBigCraftables)
             {
-                List<string> bigCraftableKeys = new();
-                foreach (KeyValuePair<string, BigCraftableData> bc in Game1.bigCraftableData)
+                Dictionary<string, SourceRestrictions> bigCraftables = new();
+                foreach ((string unqualifiedId, BigCraftableData data) in Game1.bigCraftableData)
                 {
-                    if (IsItemNameWhitelisted(bc.Value.Name))
+                    string qualifiedId = $"(BC){unqualifiedId}";
+                    if (!IsItemValidFromConfig(ItemRegistry.Create(qualifiedId)))
                         continue;
 
-                    if (!Config.IncludeGingerIsland && gingerIslandBigCraftableIds.Contains(bc.Key))
+                    if (IsItemNameWhitelisted(data.Name))
                         continue;
 
-                    if (!whitelistedBigCraftableIds.Contains(bc.Key))
-                        bigCraftableKeys.Add(bc.Key);
+                    if (!Config.IncludeGingerIsland && Filter.gingerIslandBigCraftableIds.Contains(unqualifiedId))
+                        continue;
+
+                    if (!Filter.whitelistedBigCraftableIds.Contains(unqualifiedId))
+                    {
+                        bigCraftables[qualifiedId] = new();
+                    }
                 }
-                MapSpecificCollection("(BC)", bigCraftableKeys, mappedBigCraftables);
+                if (MapCollection(bigCraftables))
+                {
+                    reverseMappedBigCraftables = ReverseDictionary(mappedBigCraftables);
+                    Monitor.Log("Big Craftables successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Big Craftables. Check your config settings and try again.", LogLevel.Error);
+            }
+
+            // (O) Items + Books
+            if (Config.RandomizeObjects)
+            {
+                Dictionary<string, SourceRestrictions> objects = new();
+                Dictionary<string, SourceRestrictions> books = new();
+                foreach ((string unqualifiedId, ObjectData data) in Game1.objectData)
+                {
+                    string qualifiedId = $"(O){unqualifiedId}";
+                    if (!IsItemValidFromConfig(ItemRegistry.Create(qualifiedId)))
+                        continue;
+
+                    if (IsItemNameWhitelisted(data.Name))
+                        continue;
+
+                    if (!Config.IncludeGingerIsland && Filter.gingerIslandObjectIds.Contains(unqualifiedId))
+                        continue;
+
+                    if (!Filter.whitelistedItemTypes.Contains(data.Type) && !Filter.whitelistedObjectIds.Contains(unqualifiedId) && !Filter.unqualifiedBookIds.Contains(unqualifiedId))
+                    {
+                        SourceRestrictions restrictions = new();
+
+                        // Get the restrictions for a Community Center item
+                        if (Config.GuaranteeCC && bundleDonations.TryGetValue(unqualifiedId, out SourceRestrictions? bundleItemRestrictions))
+                            restrictions = bundleItemRestrictions;
+                        // Add restrictions for reasonable resources
+                        if (Config.ReasonableResources && Filter.reasonableResources.Contains(unqualifiedId))
+                        {
+                            restrictions.IsRestrictive = true;
+                            restrictions.MaximumRarity = 1;
+                        }
+                        // Add restrictions for boat materials to Ginger Island
+                        if (Filter.boatMaterials.Contains(unqualifiedId))
+                        {
+                            restrictions.IsRestrictive = true;
+                            restrictions.MustComeBeforeIsland = true;
+                        }
+                        // Add restrictions for Dwarf Scrolls
+                        if (Filter.dwarfScrolls.Contains(unqualifiedId))
+                        {
+                            restrictions.IsRestrictive = true;
+                            restrictions.BannedMachines.AddRange(Filter.homiBigCraftables);
+                        }
+                        // Add restrictions for minerals & artifacts
+                        Item currentObject = ItemRegistry.Create(qualifiedId);
+                        if (restrictedMuseumDonations.Count < 60 && (Filter.museumCategories.Contains(currentObject.Category) || (currentObject is Object obj && obj.Type == "Arch")))
+                        {
+                            restrictions.IsRestrictive = true;
+                            restrictions.BannedItems.AddRange(Filter.sewerObjects);
+                            restrictions.BannedMachines.AddRange(Filter.sewerBigCraftables);
+                        }
+
+                        // Put the restrictions in the dictionary
+                        objects[qualifiedId] = restrictions;
+                    }
+                    else if (Filter.unqualifiedBookIds.Contains(unqualifiedId))
+                        books[qualifiedId] = new();
+                }
+                // Randomize objects
+                if (MapCollection(objects))
+                {
+                    reverseMappedObjects = ReverseDictionary(mappedObjects);
+                    Monitor.Log("Objects successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Objects. Check your config settings and try again.", LogLevel.Error);
+
+                if (Config.RandomizeBooks)
+                {
+                    if (MapCollection(books))
+                    {
+                        reverseMappedBooks = ReverseDictionary(mappedBooks);
+                        Monitor.Log("Books successfully randomized.", LogLevel.Debug);
+                    }
+                    else
+                        Monitor.Log("Could not randomize Books. Check your config settings and try again.", LogLevel.Error);
+                }
             }
 
             // (W) Items
             if (Config.RandomizeWeapons)
             {
-                List<string> weaponKeys = new();
-                foreach (KeyValuePair<string, WeaponData> weapon in Game1.weaponData)
+                Dictionary<string, SourceRestrictions> weapons = new();
+                foreach ((string unqualifiedId, WeaponData data) in Game1.weaponData)
                 {
-                    if (IsItemNameWhitelisted(weapon.Value.Name))
+                    string qualifiedId = $"(W){unqualifiedId}";
+                    if (IsItemNameWhitelisted(data.Name))
                         continue;
 
-                    if (!whitelistedWeapons.Contains(weapon.Key))
-                        weaponKeys.Add(weapon.Key);
+                    if (!Filter.whitelistedWeapons.Contains(unqualifiedId))
+                        weapons[qualifiedId] = new();
                 }
-                MapSpecificCollection("(W)", weaponKeys, mappedWeapons);
+                if (MapCollection(weapons))
+                {
+                    reverseMappedWeapons = ReverseDictionary(mappedWeapons);
+                    Monitor.Log("Weapons successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Weapons. Check your config settings and try again.", LogLevel.Error);
             }
 
             // (F) Items
             if (Config.RandomizeFurniture)
             {
-                List<string> furnitureKeys = new();
+                Dictionary<string, SourceRestrictions> furniture = new();
                 Dictionary<string, string> furnitureData = DataLoader.Furniture(Game1.content);
                 if (furnitureData != null)
                 {
-                    foreach (KeyValuePair<string, string> furniture in furnitureData)
+                    foreach ((string unqualifiedId, string rawData) in furnitureData)
                     {
-                        string[] data = furniture.Value.Split("/");
+                        string qualifiedId = $"(F){unqualifiedId}";
+                        string[] data = rawData.Split("/");
                         if (IsItemNameWhitelisted(data[0]))
                             continue;
 
-                        if (!whitelistedFurniture.Contains(furniture.Key))
-                            furnitureKeys.Add(furniture.Key);
+                        if (!Filter.whitelistedFurniture.Contains(unqualifiedId))
+                            furniture[qualifiedId] = new();
                     }
-                    MapSpecificCollection("(F)", furnitureKeys, mappedFurniture);
+                    if (MapCollection(furniture))
+                    {
+                        reverseMappedFurniture = ReverseDictionary(mappedFurniture);
+                        Monitor.Log("Furniture successfully randomized.", LogLevel.Debug);
+                    }
+                    else
+                        Monitor.Log("Could not randomize Furniture. Check your config settings and try again.", LogLevel.Error);
                 }
             }
 
             // (B) Items
             if (Config.RandomizeBoots)
             {
-                List<string> bootsKeys = new();
+                Dictionary<string, SourceRestrictions> boots = new();
                 Dictionary<string, string> bootsData = DataLoader.Boots(Game1.content);
                 if (bootsData != null)
                 {
-                    foreach (KeyValuePair<string, string> boots in bootsData)
+                    foreach ((string unqualifiedId, string rawData) in bootsData)
                     {
-                        string[] data = boots.Value.Split("/");
+                        string qualifiedId = $"(B){unqualifiedId}";
+                        string[] data = rawData.Split("/");
                         if (IsItemNameWhitelisted(data[0]))
                             continue;
 
-                        if (!whitelistedBoots.Contains(boots.Key))
-                            bootsKeys.Add(boots.Key);
+                        if (!Filter.whitelistedBoots.Contains(unqualifiedId))
+                            boots[qualifiedId] = new();
                     }
-                    MapSpecificCollection("(B)", bootsKeys, mappedBoots);
+                    if (MapCollection(boots))
+                    {
+                        reverseMappedBoots = ReverseDictionary(mappedBoots);
+                        Monitor.Log("Boots successfully randomized.", LogLevel.Debug);
+                    }
+                    else
+                        Monitor.Log("Could not randomize Boots. Check your config settings and try again.", LogLevel.Error);
                 }
             }
 
             // (P) Items
             if (Config.RandomizePants)
             {
-                List<string> pantsKeys = new();
-                foreach (KeyValuePair<string, PantsData> pants in Game1.pantsData)
+                Dictionary<string, SourceRestrictions> pants = new();
+                foreach ((string unqualifiedId, PantsData data) in Game1.pantsData)
                 {
-                    if (IsItemNameWhitelisted(pants.Value.Name))
+                    string qualifiedId = $"(P){unqualifiedId}";
+                    if (IsItemNameWhitelisted(data.Name))
                         continue;
 
-                    if (!whitelistedPants.Contains(pants.Key))
-                        pantsKeys.Add(pants.Key);
+                    if (!Filter.whitelistedPants.Contains(unqualifiedId))
+                        pants[qualifiedId] = new();
                 }
-                MapSpecificCollection("(P)", pantsKeys, mappedPants);
+                if (MapCollection(pants))
+                {
+                    reverseMappedPants = ReverseDictionary(mappedPants);
+                    Monitor.Log("Pants successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Pants. Check your config settings and try again.", LogLevel.Error);
             }
 
             // (S) Items
             if (Config.RandomizeShirts)
             {
-                List<string> shirtKeys = new();
-                foreach (KeyValuePair<string, ShirtData> shirt in Game1.shirtData)
+                Dictionary<string, SourceRestrictions> shirts = new();
+                foreach ((string unqualifiedId, ShirtData data) in Game1.shirtData)
                 {
-                    if (IsItemNameWhitelisted(shirt.Value.Name))
+                    string qualifiedId = $"(S){unqualifiedId}";
+                    if (IsItemNameWhitelisted(data.Name))
                         continue;
 
-                    if (!whitelistedShirts.Contains(shirt.Key))
-                        shirtKeys.Add(shirt.Key);
+                    if (!Filter.whitelistedShirts.Contains(unqualifiedId))
+                        shirts[qualifiedId] = new();
                 }
-                MapSpecificCollection("(S)", shirtKeys, mappedShirts);
+                if (MapCollection(shirts))
+                {
+                    reverseMappedShirts = ReverseDictionary(mappedShirts);
+                    Monitor.Log("Shirts successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Shirts. Check your config settings and try again.", LogLevel.Error);
             }
 
             // (H) Items
             if (Config.RandomizeHats)
             {
-                List<string> hatKeys = new();
+                Dictionary<string, SourceRestrictions> hats = new();
                 Dictionary<string, string> hatData = DataLoader.Hats(Game1.content);
-                foreach (KeyValuePair<string, string> hat in hatData)
+                foreach ((string unqualifiedId, string rawData) in hatData)
                 {
-                    string[] data = hat.Value.Split("/");
+                    string qualifiedId = $"(H){unqualifiedId}";
+                    string[] data = rawData.Split("/");
                     if (IsItemNameWhitelisted(data[0]))
                         continue;
 
-                    if (!whitelistedHats.Contains(hat.Key))
-                        hatKeys.Add(hat.Key);
+                    if (!Filter.whitelistedHats.Contains(unqualifiedId))
+                        hats[qualifiedId] = new();
                 }
-                MapSpecificCollection("(H)", hatKeys, mappedHats);
+                if (MapCollection(hats))
+                {
+                    reverseMappedHats = ReverseDictionary(mappedHats);
+                    Monitor.Log("Hats successfully randomized.", LogLevel.Debug);
+                }
+                else
+                    Monitor.Log("Could not randomize Hats. Check your config settings and try again.", LogLevel.Error);
+            }
+
+            // Populate potential random flavors (excluding rings, which cannot be valid flavors)
+            PopulateRandomFlavors();
+        }
+
+        // Get the cooking & crafting data in the correct format to search
+        public static void FormatRecipeData(bool isCookingData)
+        {
+            // Clear the dictionaries to be safe
+            if (isCookingData)
+                cookingIdsWithIngredients.Clear();
+            else
+                craftingIdsWithIngredients.Clear();
+
+            // Load the current cooking/crafting data
+            Dictionary<string, string> recipeData = new();
+            if (isCookingData)
+                recipeData = DataLoader.CookingRecipes(Game1.content);
+            else
+                recipeData = DataLoader.CraftingRecipes(Game1.content);
+
+            foreach ((string name, string data) in recipeData)
+            {
+                // Get the data in the correct format
+                List<string> separatedData = data.Split("/").ToList();
+                string unqualifiedId = separatedData[2];
+                string qualifiedId = "";
+                if (!isCookingData && separatedData[3] == "true")
+                    qualifiedId = $"(BC){unqualifiedId}";
+                else
+                    qualifiedId = $"(O){unqualifiedId}";
+                List<string> ingredientData = separatedData[0].Split(" ").ToList();
+
+                if (qualifiedId.Contains(' '))
+                    qualifiedId = qualifiedId.Split(" ").ToList()[0];
+
+                // Get a list of ingredient IDs, skipping the quantity values
+                List<string> ingredients = new();
+                for (int i = 0; i * 2 < ingredientData.Count; i++)
+                {
+                    // Check if the ingredient is a negative number, indicating a category value
+                    if (int.TryParse(ingredientData[i * 2], out int number) && number <= 0)
+                        ingredients.Add(ingredientData[i * 2]);
+                    // Otherwise qualify the ID and add it to the ingredient list
+                    else
+                        ingredients.Add(ItemRegistry.QualifyItemId(ingredientData[i * 2]));
+                }
+
+                // Write the data to the correct dictionary
+                if (isCookingData)
+                    cookingIdsWithIngredients[qualifiedId] = ingredients;
+                else
+                    craftingIdsWithIngredients[qualifiedId] = ingredients;
             }
         }
 
-        // Map Specific Item Collection
-        public static void MapSpecificCollection(string itemTypePrefix, List<string> keysToMap, Dictionary<string, string> mappedCollection)
+        // Get the data for Community Center donations in a searchable format
+        public static void FormatBundleDonations()
         {
-            List<string> shuffledKeys = new(keysToMap);
-            ShuffleList(shuffledKeys, Utility.CreateRandom(Game1.uniqueIDForThisGame));
-            mappedCollection.Clear();
-            for (int i = 0; i < keysToMap.Count; i++)
+            // Clear ccItemsByBundle to be safe
+            bundleDonations.Clear();
+
+            // Determine 4 random early bundles to ensure are completable before Calico Desert
+            HashSet<string> earlyBundleIds = new();
+            int rngIterator = 0;
+            Random r = Utility.CreateRandom(Game1.uniqueIDForThisGame, rngIterator);
+            for (int i = 0; i < 4; i++)
             {
-                mappedCollection[$"{itemTypePrefix}{keysToMap[i]}"] = $"{itemTypePrefix}{shuffledKeys[i]}";
+                HashSet<string> bundleCandidates = Filter.earlyBundles[i];
+                while (earlyBundleIds.Count == i)
+                {
+                    rngIterator++;
+                    r = Utility.CreateRandom(Game1.uniqueIDForThisGame, rngIterator);
+                    earlyBundleIds.Add(bundleCandidates.ElementAt(r.Next(bundleCandidates.Count)));
+                }
             }
+
+            // Get the current bundle info
+            var bundleData = Game1.netWorldState.Value.BundleData;
+            foreach ((string bundleId, string bundleInfo) in bundleData)
+            {
+                // Skip invalid bundles
+                if (bundleId.Contains("Vault"))
+                    continue;
+                string[] splitBundleInfo = bundleInfo.Split('/');
+                if (splitBundleInfo.Length < 3)
+                    continue;
+
+                // Add each donation to the list with their specific restrictions
+                string[] splitDonationInfo = splitBundleInfo[2].Split(' ');
+                bool mustComeBeforeDesert = earlyBundleIds.Contains(bundleId);
+                for (int i = 0; i + 2 < splitDonationInfo.Length; i += 3)
+                {
+                    string donationId = splitDonationInfo[i];
+                    bool mustHaveVariableQuality = int.Parse(splitDonationInfo[i + 2]) > 0;
+
+                    // If the donation has already been tracked, combine their requirements
+                    if (bundleDonations.TryGetValue(donationId, out SourceRestrictions? donoRestrictions))
+                    {
+                        bundleDonations[donationId] = new()
+                        {
+                            IsRestrictive = true,
+                            MustComeBeforeDesert = donoRestrictions.MustComeBeforeDesert || mustComeBeforeDesert,
+                            MustComeBeforeIsland = true,
+                            MustHaveVariableQuality = donoRestrictions.MustHaveVariableQuality || mustHaveVariableQuality
+                        };
+                    }
+                    // Otherwise, create a new entry for this donation
+                    else
+                    {
+                        bundleDonations[donationId] = new()
+                        {
+                            IsRestrictive = true,
+                            MustComeBeforeDesert = mustComeBeforeDesert,
+                            MustComeBeforeIsland = true,
+                            MustHaveVariableQuality = mustHaveVariableQuality
+                        };
+                    }
+                }
+            }
+        }
+
+        // Populate the data for random flavors if it doesn't exist
+        public static void PopulateRandomFlavors()
+        {
+            if (mappedObjects.Count > 0)
+            {
+                potentialFlavors = mappedObjects.Keys.Where(k => ItemRegistry.Create(k).Category != -96).ToList();
+                if (!Config.RandomFlavors)
+                {
+                    string seededFlavor = potentialFlavors[Utility.CreateRandom(Game1.uniqueIDForThisGame).Next(potentialFlavors.Count)];
+                    potentialFlavors = new() { seededFlavor };
+                }
+            }
+        }
+
+        // Attempt to map a specific item collection within the randomizer rules and return true or false depending on if it succeeded or not
+        public static bool MapCollection(Dictionary<string, SourceRestrictions> idsWithRestrictions)
+        {
+            // If no items are passed in, return immediately
+            if (idsWithRestrictions.Count == 0)
+                return true;
+
+            // Populate each item's list of banned source items
+            foreach((string destination, SourceRestrictions sourceRestrictions) in idsWithRestrictions)
+            {
+                if (itemAttributes.TryGetValue(destination, out ItemAttributes? destAttributes))
+                {
+                    if (destAttributes.PrerequisiteItems != null)
+                    {
+                        foreach (string prereq in destAttributes.PrerequisiteItems)
+                        {
+                            if (idsWithRestrictions.TryGetValue(prereq, out SourceRestrictions? prereqRestrictions))
+                            {
+                                prereqRestrictions.IsRestrictive = true;
+                                prereqRestrictions.BannedItems.Add(destination);
+                            }
+                        }
+                    }
+                }
+                else if (craftingIdsWithIngredients.TryGetValue(destination, out List<string>? materials))
+                {
+                    foreach (string material in materials)
+                    {
+                        if (idsWithRestrictions.TryGetValue(material, out SourceRestrictions? materialRestrictions))
+                        {
+                            materialRestrictions.IsRestrictive = true;
+                            materialRestrictions.BannedItems.Add(destination);
+                        }
+                    }
+                }
+                else if (cookingIdsWithIngredients.TryGetValue(destination, out List<string>? ingredients))
+                {
+                    foreach (string ingredient in ingredients)
+                    {
+                        if (idsWithRestrictions.TryGetValue(ingredient, out SourceRestrictions? ingredientRestrictions))
+                        {
+                            ingredientRestrictions.IsRestrictive = true;
+                            ingredientRestrictions.BannedItems.Add(destination);
+                        }
+                    }
+                }
+            }
+
+            // Populate the list of banned machines for all appropriate crafting materials
+            foreach ((string craftable, List<string> materials) in craftingIdsWithIngredients)
+            {
+                if (!craftable.StartsWith("(BC)"))
+                    continue;
+
+                foreach (string material in materials)
+                {
+                    if (idsWithRestrictions.TryGetValue(material, out SourceRestrictions? matRestrictions))
+                    {
+                        matRestrictions.IsRestrictive = true;
+                        matRestrictions.BannedMachines.Add(craftable);
+                    }
+                }
+            }
+
+            // Get a list of valid source items for each destination item based on their individual restrictions
+            Dictionary<string, List<string>> itemsWithSources = new();
+            foreach ((string destination, SourceRestrictions restrictions) in idsWithRestrictions)
+            {
+                itemsWithSources[destination] = new();
+                foreach (string potentialSource in idsWithRestrictions.Keys)
+                {
+                    // If the item isn't restrictive, add the source and continue without checking
+                    if (!restrictions.IsRestrictive)
+                    {
+                        itemsWithSources[destination].Add(potentialSource);
+                        continue;
+                    }
+
+                    // Validate the potential source
+                    if (!ValidateSource(potentialSource, restrictions))
+                        continue;
+
+                    // Add the item as a potential source if it passed all checks
+                    itemsWithSources[destination].Add(potentialSource);
+                }
+            }
+
+            // Shuffle each item's list of valid sources using deterministic RNG
+            foreach (string destination in itemsWithSources.Keys)
+            {
+                Random r = Utility.CreateRandom(Game1.uniqueIDForThisGame, HashString(destination));
+                ShuffleList(itemsWithSources[destination], r);
+            }
+
+            // Attempt to create a new mapping within the given restrictions
+            Dictionary<string, string> mapAttempt = new();
+            if (!AttemptMapping(itemsWithSources, idsWithRestrictions, mapAttempt))
+            {
+                Monitor.Log("No valid mapping could be found.", LogLevel.Error);
+                return false;
+            }
+            else
+            {
+                // Validate the mapping
+                Dictionary<string, string> reverseLookup = ReverseDictionary(mapAttempt);
+                foreach ((string destination, SourceRestrictions restrictions) in idsWithRestrictions)
+                {
+                    // The mapping failed if not all items are mapped
+                    if (!reverseLookup.TryGetValue(destination, out string? source))
+                    {
+                        Monitor.Log($"{ItemRegistry.Create(destination).Name} is not mapped.", LogLevel.Error);
+                        return false;
+                    }
+
+                    // No need to check the source if there are no restrictions
+                    if (!restrictions.IsRestrictive)
+                        continue;
+
+                    // Validate the source against all restrictions
+                    if (!ValidateSource(source, restrictions))
+                        return false;
+                }
+
+                // Update the correct collection
+                Item testItem = ItemRegistry.Create(idsWithRestrictions.Keys.First());
+                string itemType = testItem.TypeDefinitionId;
+                switch (itemType)
+                {
+                    case "(O)":
+                        if (testItem.HasContextTag("book_item"))
+                            mappedBooks = new(mapAttempt);
+                        else
+                            mappedObjects = new(mapAttempt);
+                        break;
+                    case "(BC)":
+                        mappedBigCraftables = new(mapAttempt);
+                        break;
+                    case "(W)":
+                        mappedWeapons = new(mapAttempt);
+                        break;
+                    case "(F)":
+                        mappedFurniture = new(mapAttempt);
+                        break;
+                    case "(B)":
+                        mappedBoots = new(mapAttempt);
+                        break;
+                    case "(P)":
+                        mappedPants = new(mapAttempt);
+                        break;
+                    case "(S)":
+                        mappedShirts = new(mapAttempt);
+                        break;
+                    case "(H)":
+                        mappedHats = new(mapAttempt);
+                        break;
+                    default:
+                        return false;
+                }
+                return true;
+            }
+        }
+
+        // Validate a potential source item against a set of restrictions
+        private static bool ValidateSource(string candidate, SourceRestrictions restrictions, bool validateQuality = true)
+        {
+            // Check the ban list first
+            if (restrictions.BannedItems.Contains(candidate))
+                return false;
+
+            // Check any known item attributes
+            if (itemAttributes.TryGetValue(candidate, out ItemAttributes? sourceAttributes))
+            {
+                if (restrictions.MustComeBeforeDesert && !sourceAttributes.ObtainableBeforeDesert)
+                    return false;
+                if (restrictions.MustComeBeforeIsland && !sourceAttributes.ObtainableBeforeIsland)
+                    return false;
+                if (validateQuality && restrictions.MustHaveVariableQuality && !sourceAttributes.CanBeGoldQuality)
+                    return false;
+                if (restrictions.MaximumRarity < sourceAttributes.Rarity)
+                    return false;
+                if (sourceAttributes.PrerequisiteMachines != null)
+                {
+                    foreach(string machine in sourceAttributes.PrerequisiteMachines)
+                    {
+                        if (restrictions.BannedMachines.Contains(machine))
+                            return false;
+                    }
+                }
+            }
+            // If no item attributes are known, do some cursory checks
+            else
+            {
+                if (validateQuality && restrictions.MustHaveVariableQuality && !Filter.qualityCategories.Contains(ItemRegistry.Create(candidate).Category))
+                    return false;
+                if (restrictions.MaximumRarity < 5)
+                    return false;
+            }
+
+            // Return true if all checks passed
+            return true;
+        }
+
+        // Attempt to create a 1-to-1 mapping of items in a collection within a set of restrictions
+        private static bool AttemptMapping(Dictionary<string, List<string>> itemsWithSources, Dictionary<string, SourceRestrictions> currentRestrictions, Dictionary<string, string> mapAttempt)
+        {
+            // Return if the mapping is complete
+            if (itemsWithSources.Count == mapAttempt.Count)
+                return true;
+
+            // Get the next unmapped item with the fewest valid sources
+            string destination = itemsWithSources.Where(pair => !mapAttempt.ContainsValue(pair.Key))
+                                                 .OrderBy(pair => pair.Value.Count)
+                                                 .First().Key;
+            List<string> sourceCandidates = itemsWithSources[destination];
+
+            foreach (string candidate in sourceCandidates)
+            {
+                // Match the current candidate to the destination for this attempt if it isn't already mapped
+                if (mapAttempt.ContainsKey(candidate))
+                    continue;
+                mapAttempt[candidate] = destination;
+
+                bool isMapValid = true;
+                if (currentRestrictions.TryGetValue(destination, out SourceRestrictions? restrictions) && restrictions.IsRestrictive)
+                {
+                    // Get the prerequisites to check, if any
+                    List<string> prereqs = new();
+                    if (itemAttributes.TryGetValue(candidate, out ItemAttributes? sourceAttributes) && sourceAttributes.PrerequisiteItems != null)
+                        prereqs = sourceAttributes.PrerequisiteItems.ToList();
+                    else if (craftingIdsWithIngredients.TryGetValue(candidate, out List<string>? materials))
+                        prereqs = materials;
+                    else if (cookingIdsWithIngredients.TryGetValue(candidate, out List<string>? ingredients))
+                        prereqs = ingredients;
+
+                    // Recursively pass the destination's restrictions down to each prerequisite, unmapping if necessary
+                    foreach (string prereq in prereqs)
+                    {
+                        if (!PassRestrictions(prereq, restrictions, currentRestrictions, itemsWithSources, mapAttempt, new()))
+                        {
+                            isMapValid = false;
+                            break;
+                        }
+                    }
+                }
+
+                // If the mapping is valid, try to go deeper
+                if (isMapValid && AttemptMapping(itemsWithSources, currentRestrictions, mapAttempt))
+                    return true;
+
+                // Otherwise, undo the mapping and try the next candidate
+                mapAttempt.Remove(candidate);
+            }
+
+            // If all checks failed, the mapping is not possible
+            return false;
+        }
+
+        // Update a given item's source restrictions with restrictions from a given destination, returning whether this results in a valid mapping or not
+        private static bool PassRestrictions(string item, SourceRestrictions newRestrictions, Dictionary<string, SourceRestrictions> restrictionSet, Dictionary<string, List<string>> itemsWithSources, Dictionary<string, string> mapAttempt, HashSet<string> recursionPath)
+        {
+            // Skip an item that has already been processed to prevent infinite recursion
+            if (!recursionPath.Add(item))
+                return true;
+
+            // Skip an item that isn't contained in the restriction set
+            if (!restrictionSet.ContainsKey(item))
+                return true;
+
+            // Update the item's restrictions, respecting both sets
+            if (restrictionSet.TryGetValue(item, out SourceRestrictions? oldRestrictions) && oldRestrictions.IsRestrictive)
+            {
+                restrictionSet[item].MustComeBeforeDesert |= newRestrictions.MustComeBeforeDesert;
+                restrictionSet[item].MustComeBeforeIsland |= newRestrictions.MustComeBeforeIsland;
+                restrictionSet[item].BannedItems.AddRange(newRestrictions.BannedItems);
+                restrictionSet[item].BannedMachines.AddRange(newRestrictions.BannedMachines);
+                restrictionSet[item].MaximumRarity = Math.Min(oldRestrictions.MaximumRarity, newRestrictions.MaximumRarity);
+            }
+            else
+                restrictionSet[item] = newRestrictions;
+
+            // Check if the item is already mapped and unassign the existing source if necessary
+            List<string> prereqs = new();
+            if (mapAttempt.ContainsValue(item))
+            {
+                Dictionary<string, string> reverseLookup = ReverseDictionary(mapAttempt);
+                if (reverseLookup.TryGetValue(item, out string? source))
+                {
+                    if (!ValidateSource(source, restrictionSet[item], validateQuality: false))
+                        mapAttempt.Remove(source);
+
+                    // Also check any prerequisite machines for conflicts
+                    if (itemAttributes.TryGetValue(source, out ItemAttributes? sourceAttributes) && sourceAttributes.PrerequisiteMachines != null)
+                    {
+                        foreach (string machine in sourceAttributes.PrerequisiteMachines)
+                        {
+                            if (!reverseMappedBigCraftables.TryGetValue(machine, out string? sourceBC))
+                                continue;
+                            // Include any crafting materials for the source Big Craftable as prerequisites to receive new restrictions
+                            if (craftingIdsWithIngredients.TryGetValue(sourceBC, out List<string>? craftingMats))
+                                prereqs.AddRange(craftingMats);
+
+                            string unqualifiedBC = sourceBC.Substring(4);
+                            if ((restrictionSet[item].MustComeBeforeDesert && Filter.desertBigCraftableIds.Contains(unqualifiedBC)) ||
+                                (restrictionSet[item].MustComeBeforeIsland && Filter.gingerIslandBigCraftableIds.Contains(unqualifiedBC)))
+                            {
+                                mapAttempt.Remove(source);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Update the item's list of valid sources using the new restrictions
+            if (itemsWithSources.ContainsKey(item))
+            {
+                for (int i = itemsWithSources[item].Count - 1; i >= 0; i--)
+                {
+                    if (!ValidateSource(itemsWithSources[item][i], restrictionSet[item], validateQuality: false))
+                        itemsWithSources[item].RemoveAt(i);
+                }
+
+                // If this process reduces an item's potential sources to 0, it's not a valid mapping
+                if (itemsWithSources[item].Count == 0)
+                    return false;
+            }
+
+            // If the item has any prerequisites, recursively update the restrictions for those items as well
+            if (itemAttributes.TryGetValue(item, out ItemAttributes? attributes) && attributes.PrerequisiteItems != null)
+                prereqs.AddRange(attributes.PrerequisiteItems.ToList());
+            else if (craftingIdsWithIngredients.TryGetValue(item, out List<string>? materials))
+                prereqs.AddRange(materials);
+            else if (cookingIdsWithIngredients.TryGetValue(item, out List<string>? ingredients))
+                prereqs.AddRange(ingredients);
+            foreach (string prereq in prereqs)
+            {
+                if (!PassRestrictions(prereq, newRestrictions, restrictionSet, itemsWithSources, mapAttempt, recursionPath))
+                    return false;
+            }
+
+            // Return true if all went well
+            return true;
         }
 
         // Shuffle a given list with a given seed
@@ -532,6 +1086,62 @@ namespace ItemRandomizer
             }
         }
 
+        // Reverse a given dictionary and return a copy
+        public static Dictionary<string, string> ReverseDictionary(Dictionary<string, string> originalDictionary)
+        {
+            Dictionary<string, string> reversedDictionary = new();
+            foreach ((string originalId, string mappedId) in originalDictionary)
+                reversedDictionary[mappedId] = originalId;
+
+            return reversedDictionary;
+        }
+        
+        // Returns the reverse item ID of a given item (what maps to the given item), or an empty string if it's not reversible
+        public static string GetReverseId (Item item)
+        {
+            string reverseId = "";
+            // Check collection based on Item Type ID
+            switch (item.GetItemTypeId())
+            {
+                case "(O)":
+                    if (reverseMappedObjects.TryGetValue(item.QualifiedItemId, out string objectId))
+                        reverseId = objectId;
+                    else if (reverseMappedBooks.TryGetValue(item.QualifiedItemId, out string bookId))
+                        reverseId = bookId;
+                    break;
+                case "(BC)":
+                    if (reverseMappedBigCraftables.TryGetValue(item.QualifiedItemId, out string bigCraftableId))
+                        reverseId = bigCraftableId;
+                    break;
+                case "(W)":
+                    if (reverseMappedWeapons.TryGetValue(item.QualifiedItemId, out string weaponId))
+                        reverseId = weaponId;
+                    break;
+                case "(F)":
+                    if (reverseMappedFurniture.TryGetValue(item.QualifiedItemId, out string furnitureId))
+                        reverseId = furnitureId;
+                    break;
+                case "(B)":
+                    if (reverseMappedBoots.TryGetValue(item.QualifiedItemId, out string bootsId))
+                        reverseId = bootsId;
+                    break;
+                case "(P)":
+                    if (reverseMappedPants.TryGetValue(item.QualifiedItemId, out string pantsId))
+                        reverseId = pantsId;
+                    break;
+                case "(S)":
+                    if (reverseMappedShirts.TryGetValue(item.QualifiedItemId, out string shirtId))
+                        reverseId = shirtId;
+                    break;
+                case "(H)":
+                    if (reverseMappedHats.TryGetValue(item.QualifiedItemId, out string hatId))
+                        reverseId = hatId;
+                    break;
+            }
+
+            return reverseId;
+        }
+
         // Creates an item with a given ID, copying the stack size and quality of an original item where possible
         public static Item GenerateItemWithSameProperties(Item original, string replacementId)
         {
@@ -541,46 +1151,74 @@ namespace ItemRandomizer
             Item replacement = ItemRegistry.Create(replacementId);
 
             // Check if it's a flavored item, and produce a randomly flavored version if necessary
-            if (flavoredItemIds.Contains(replacementId))
+            if (Filter.flavoredItemIds.Contains(replacementId))
             {
                 ObjectDataDefinition objectData = ItemRegistry.GetObjectTypeDefinition();
                 Item flavoredItem = ItemRegistry.Create(replacementId);
                 Object randomFlavor = GetRandomFlavor();
 
-                // Create the flavored item
+                // Check if the raccoon bundles are active and populate the items/flavors accordingly
+                List<string> raccoonItems = new(); // These values aren't item IDs. They're the arguments used for FLAVORED_ITEM queries
+                List<string> raccoonFlavors = new(); // These are item IDs
+                if (Game1.netWorldState.Value.SeasonOfCurrentRacconBundle != -1)
+                {
+                    foreach (BundleIngredientDescription ingredient in Raccoon.GetBundle().ingredients)
+                    {
+                        if (ingredient.id != null)
+                            raccoonItems.Add(ingredient.id);
+                        if (ingredient.preservesId != null)
+                            raccoonFlavors.Add(ItemRegistry.ManuallyQualifyItemId(ingredient.preservesId, "(O)"));
+                    }
+                }
+
+                // Create the flavored item (accounting for the current raccoon bundle and other special cases)
                 switch (replacementId)
                 {
                     case "(O)340":
                         flavoredItem = objectData.CreateFlavoredHoney(randomFlavor);
                         break;
                     case "(O)342":
+                        if (raccoonItems.Contains("Pickle"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
                         flavoredItem = objectData.CreateFlavoredPickle(randomFlavor);
                         break;
                     case "(O)344":
+                        if (raccoonItems.Contains("Jelly"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
                         flavoredItem = objectData.CreateFlavoredJelly(randomFlavor);
                         break;
                     case "(O)348":
                         flavoredItem = objectData.CreateFlavoredWine(randomFlavor);
                         break;
                     case "(O)350":
-                        flavoredItem = objectData.CreateFlavoredJuice(randomFlavor);
+                        if (raccoonItems.Contains("Juice"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
+                        // Always give Potato Juice if Pam's special order is currently active
+                        flavoredItem = objectData.CreateFlavoredJuice(Game1.player.team.SpecialOrderActive("Pam") ? ItemRegistry.Create<Object>("(O)192") : randomFlavor);
                         break;
                     case "(O)447":
                         flavoredItem = objectData.CreateFlavoredAgedRoe(randomFlavor);
                         break;
                     case "(O)812":
-                        flavoredItem = objectData.CreateFlavoredRoe(randomFlavor);
+                        // 25% chance to make Sturgeon Roe so the player isn't stuck trying to get caviar
+                        flavoredItem = objectData.CreateFlavoredRoe(new Random().Next(0, 100) < 25 ? ItemRegistry.Create<Object>("(O)698") : randomFlavor);
                         break;
                     case "(O)SpecificBait":
                         flavoredItem = objectData.CreateFlavoredBait(randomFlavor);
                         break;
                     case "(O)DriedFruit":
+                        if (raccoonItems.Contains("DriedFruit"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
                         flavoredItem = objectData.CreateFlavoredDriedFruit(randomFlavor);
                         break;
                     case "(O)DriedMushrooms":
+                        if (raccoonItems.Contains("DriedMushroom"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
                         flavoredItem = objectData.CreateFlavoredDriedMushroom(randomFlavor);
                         break;
                     case "(O)SmokedFish":
+                        if (raccoonItems.Contains("SmokedFish"))
+                            randomFlavor = ItemRegistry.Create<Object>(raccoonFlavors[Game1.random.Next(raccoonFlavors.Count)]);
                         flavoredItem = objectData.CreateFlavoredSmokedFish(randomFlavor);
                         break;
                     default:
@@ -601,31 +1239,34 @@ namespace ItemRandomizer
         // Get a random flavor for flavored items
         public static Object GetRandomFlavor()
         {
-            string randomFlavorId = "";
+            // Set a failsafe value for flavor
+            string randomFlavorId = "(O)80";
 
-            // Rings can't become flavors, so reroll the flavor ID if it's a ring
-            do
+            // Get a random flavor
+            if (potentialFlavors.Count > 0)
             {
-                randomFlavorId = mappedObjects.Keys.ToList()[Game1.random.Next(mappedObjects.Count)];
+                if (potentialFlavors.Count == 1)
+                    randomFlavorId = potentialFlavors[0];
+                else
+                {
+                    randomFlavorId = potentialFlavors[Game1.random.Next(potentialFlavors.Count)];
+                }
             }
-            while (Game1.objectData[randomFlavorId.Substring(3)].Type == "Ring");
 
-            // Failsafe
-            if (!ItemRegistry.IsQualifiedItemId(randomFlavorId))
-                randomFlavorId = "(O)90";
-
+            // Return a random flavor object
             return ItemRegistry.Create<Object>(randomFlavorId);
         }
 
         // Checks if an item is mapped and provides the Qualified ID it's mapped to if applicable
-        public static bool IsItemMapped(Item originalItem, out string mappedId, bool isShopItem = false)
+        public static bool IsItemMapped(Item originalItem, out string mappedId, bool isShopItem = false, bool isDiscoveryCheck = false)
         {
             // Check if this item is applicable at all
             mappedId = "";
             if (originalItem == null)
                 return false;
-
-            if (originalItem.HasBeenInInventory || originalItem.IsRecipe)
+            if (originalItem.IsRecipe)
+                return false;
+            if (HasBeenRandomized(originalItem) && !isDiscoveryCheck)
                 return false;
 
             // Check collection based on Item Type ID
@@ -642,7 +1283,7 @@ namespace ItemRandomizer
                         mappedId = bookId;
                         return true;
                     }
-                        break;
+                    break;
                 case "(BC)":
                     if (mappedBigCraftables.TryGetValue(originalItem.QualifiedItemId, out string bigCraftableId))
                     {
@@ -724,75 +1365,107 @@ namespace ItemRandomizer
         }
 
         // Whether to exclude this item based on config settings
-        public static bool IsItemValidToRandomize(ObjectData objectData)
+        public static bool IsItemValidFromConfig(Item item)
         {
-            switch (objectData.Category)
+            // Objects
+            if (item is Object obj && item.GetItemTypeId() == "(O)")
             {
-                // Uncategorized Items
-                case 0:
-                    // Items in the fishing collection that aren't fish
-                    if (objectData.ContextTags != null && objectData.ContextTags.Contains("fish_nonfish"))
+                switch (obj.Category)
+                {
+                    // Uncategorized Items
+                    case 0:
+                        // Items in the fishing collection that aren't fish
+                        if (obj.HasContextTag("fish_nonfish"))
+                            return Config.IncludeFish;
+                        // Include Dinosaur Egg in Animal Produce
+                        if (obj.Name == "Dinosaur Egg")
+                            return Config.IncludeAnimalProduce && Config.IncludeArtifacts;
+                        // Crafted Items
+                        if (obj.Type == "Crafting" && !Filter.uncraftableCraftingItemNames.Contains(obj.Name))
+                            return Config.IncludeCrafting;
+                        // Rings
+                        if (obj.Type == "Ring")
+                            return Config.IncludeRings;
+                        // Artifacts
+                        if (obj.Type == "Arch")
+                            return Config.IncludeArtifacts;
+                        break;
+                    // Gems & Foraged Minerals
+                    case -2:
+                        return Config.IncludeMinerals;
+                    // Fish
+                    case -4:
                         return Config.IncludeFish;
-                    // Include Dinosaur Egg in Animal Produce
-                    if (objectData.Name == "Dinosaur Egg")
+                    // Animal Produce
+                    case -5:
+                    case -6:
+                    case -18:
                         return Config.IncludeAnimalProduce;
+                    case -17:
+                        if (obj.Name == "Truffle")
+                            return Config.IncludeAnimalProduce;
+                        else if (obj.Name == "Sweet Gem Berry")
+                            return Config.IncludeCrops;
+                        break;
+                    // Cooked Dishes
+                    case -7:
+                        if (!Filter.uncookableCookingItemNames.Contains(obj.Name))
+                            return Config.IncludeCooking;
+                        break;
                     // Crafted Items
-                    if (objectData.Type == "Crafting" && !uncraftableCraftingItemNames.Contains(objectData.Name))
-                        return Config.IncludeCrafting;
-                    break;
-                // Gems & Foraged Minerals
-                case -2:
-                    return Config.IncludeMinerals;
-                // Fish
-                case -4:
-                    return Config.IncludeFish;
-                // Animal Produce
-                case -5:
-                case -6:
-                case -18:
-                    return Config.IncludeAnimalProduce;
-                case -17:
-                    if (objectData.Name == "Truffle")
-                        return Config.IncludeAnimalProduce;
-                    else if (objectData.Name == "Sweet Gem Berry")
-                        return Config.IncludeCrops;
-                    break;
-                // Cooked Dishes
-                case -7:
-                    if (!uncookableCookingItemNames.Contains(objectData.Name))
-                        return Config.IncludeCooking;
-                    break;
-                // Crafted Items
-                case -8:
-                case -24:
-                // Seeds
-                case -74:
-                    if (craftableSeeds.Contains(objectData.Name))
-                        return (Config.IncludeSeeds && Config.IncludeCrafting);
-                    if (objectData.Type == "Seeds" || seedsWithoutType.Contains(objectData.Name))
-                        return Config.IncludeSeeds;
-                    if (!uncraftableCraftingItemNames.Contains(objectData.Name))
-                        return Config.IncludeCrafting;
-                    break;
-                // Crops
-                case -75:
-                case -79:
-                case -80:
-                    if ((objectData.ContextTags != null && !objectData.ContextTags.Contains("forage_item") && !forageWithoutContextTag.Contains(objectData.Name)) || forageThatCountsAsCrops.Contains(objectData.Name))
-                        return Config.IncludeCrops;
-                    break;
-                // Geode Minerals
-                case -12:
-                    return Config.IncludeMinerals;
-                // Basic Resources
-                case -15:
-                case -16:
-                    return Config.IncludeBasicResources;
-                // Forage
-                case -81:
-                    // Counting sap as a basic resource rather than a forageable
-                    if (objectData.Name == "Sap")
+                    case -8:
+                    case -24:
+                    // Seeds
+                    case -74:
+                        if (Filter.craftableSeeds.Contains(obj.Name))
+                            return (Config.IncludeSeeds && Config.IncludeCrafting);
+                        if (obj.Type == "Seeds" || Filter.seedsWithoutType.Contains(obj.Name))
+                            return Config.IncludeSeeds;
+                        if (!Filter.uncraftableCraftingItemNames.Contains(obj.Name))
+                            return Config.IncludeCrafting;
+                        break;
+                    // Crops
+                    case -75:
+                    case -79:
+                    case -80:
+                        if ((!obj.HasContextTag("forage_item") && !Filter.forageWithoutContextTag.Contains(obj.Name)) || Filter.forageThatCountsAsCrops.Contains(obj.Name))
+                            return Config.IncludeCrops;
+                        break;
+                    // Geode Minerals
+                    case -12:
+                        return Config.IncludeMinerals;
+                    // Basic Resources
+                    case -15:
+                    case -16:
                         return Config.IncludeBasicResources;
+                    // Forage
+                    case -81:
+                        // Counting sap as a basic resource rather than a forageable
+                        if (obj.Name == "Sap")
+                            return Config.IncludeBasicResources;
+                        break;
+                    // Fishing Tackle
+                    case -22:
+                        return Config.IncludeTackle;
+                    // Monster Loot
+                    case -28:
+                        return Config.IncludeMonsterLoot;
+                    default:
+                        return true;
+                }
+            }
+
+            // Other Item Types
+            switch (item.GetItemTypeId())
+            {
+                case "(BC)":
+                    string itemId = item.QualifiedItemId.Substring(4);
+                    if (Filter.uncraftableMachines.Contains(itemId))
+                        return Config.IncludeUncraftableMachines;
+                    if (Filter.rarecrows.Contains(itemId))
+                        return Config.IncludeRarecrows;
+                    if (Filter.festivalBigCraftables.Contains(itemId))
+                        return Config.IncludeFestivalBigCraftables;
                     break;
                 default:
                     return true;
@@ -812,6 +1485,72 @@ namespace ItemRandomizer
             return configWhitelist.Contains(itemName);
         }
 
+        // Mark a given item as having already been randomized
+        public static void MarkAsRandomized(Item item)
+        {
+            item.modData[markRandomizedKey] = "true";
+        }
+
+        // Check if an item has already been randomized
+        public static bool HasBeenRandomized(Item item)
+        {
+            bool wasPreviouslyRandomized = item.modData.TryGetValue(markRandomizedKey, out string value) && value == "true";
+            bool hasBeenInInventory = item.HasBeenInInventory;
+            bool isCrystalariumOutput = item.modData.TryGetValue(crystalariumOutputKey, out string isMineral) && isMineral == "true";
+            return wasPreviouslyRandomized || (item.HasBeenInInventory && !isCrystalariumOutput);
+        }
+
+        // Add a tag in the mod data to mark items from a crystalarium
+        public static void CrystalariumPatch(IDictionary<string, MachineData> data)
+        {
+            if (data.TryGetValue("(BC)21", out MachineData? crystalariumData))
+            {
+                foreach (MachineOutputRule rule in crystalariumData.OutputRules)
+                {
+                    foreach (MachineItemOutput item in rule.OutputItem)
+                    {
+                        if (item.ModData == null)
+                            item.ModData = new();
+                        item.ModData[crystalariumOutputKey] = "true";
+                    }
+                }
+            }
+        }
+
+        // Try to add an item to the discovery menu
+        public static void AddDiscovery(Item item, bool isShopItem = false, bool isPlacedItem = false)
+        {
+            // Check if the item has a random mapping
+            if (IsItemMapped(item, out string randomId, isDiscoveryCheck: true))
+            {
+                // Get the default data for a new discovery
+                string discoveryId = item.QualifiedItemId;
+                string originalDiscItemId = item.QualifiedItemId;
+                string randomDiscItemId = randomId;
+                string originalDiscItemName = item.DisplayName;
+                string randomDiscItemName = ItemRegistry.Create(randomId).DisplayName;
+
+                // Change to a reverse discovery if this item has already been randomized, comes from a shop, or was a placed item
+                if (HasBeenRandomized(item) || isShopItem || isPlacedItem)
+                {
+                    discoveryId = GetReverseId(item);
+                    originalDiscItemId = discoveryId;
+                    randomDiscItemId = item.QualifiedItemId;
+                    originalDiscItemName = ItemRegistry.Create(originalDiscItemId).DisplayName;
+                    randomDiscItemName = item.DisplayName;
+                }
+
+                // Add the discovery if it doesn't exist
+                if (!discoveries.ContainsKey(discoveryId))
+                {
+                    RandomizerDiscovery discovery = new RandomizerDiscovery { OriginalItemId = originalDiscItemId, RandomizedItemId = randomDiscItemId, OriginalItemName = originalDiscItemName, RandomItemName = randomDiscItemName };
+                    discovery.OriginalItemTabIndex = RandomizerDiscovery.GetTabIndex(ItemRegistry.Create(originalDiscItemId));
+                    discovery.RandomItemTabIndex = RandomizerDiscovery.GetTabIndex(ItemRegistry.Create(randomDiscItemId));
+                    discoveries[discoveryId] = discovery;
+                }
+            }
+        }
+
         // Save randomized mappings to the file
         public static void SaveMappings(IModHelper helper)
         {
@@ -826,24 +1565,75 @@ namespace ItemRandomizer
                 MappedPants = mappedPants,
                 MappedShirts = mappedShirts,
                 MappedHats = mappedHats,
+                ReverseMappedObjects = reverseMappedObjects,
+                ReverseMappedBooks = reverseMappedBooks,
+                ReverseMappedBigCraftables = reverseMappedBigCraftables,
+                ReverseMappedWeapons = reverseMappedWeapons,
+                ReverseMappedFurniture = reverseMappedFurniture,
+                ReverseMappedBoots = reverseMappedBoots,
+                ReverseMappedPants = reverseMappedPants,
+                ReverseMappedShirts = reverseMappedShirts,
+                ReverseMappedHats = reverseMappedHats,
                 ConfigWhitelist = configWhitelist,
+                PotentialFlavors = potentialFlavors
             });
         }
 
         // Save other data that may be needed between sessions
         public static void SaveOtherData(IModHelper helper)
         {
-            // Check the items placed by the player for unnecessary entries first
+            // Write the save data
+            helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData", new SaveData
+            {
+                ItemsPlacedByPlayer = itemsPlacedByPlayer,
+                Discoveries = discoveries,
+                AreBundlesRandomized = areBundlesRandomized
+            });
+        }
+
+        // Update the player's list of placed items
+        public static void UpdatePlacedItems()
+        {
             for (int i = itemsPlacedByPlayer.Count - 1; i >= 0; i--)
             {
+                // Get the relevant data for this placed item
                 PlacedItemInfo info = itemsPlacedByPlayer[i];
                 GameLocation location = Game1.getLocationFromName(info.LocationName);
                 Object placedObject = location.getObjectAtTile((int)info.Position.X, (int)info.Position.Y);
+
+                // If the placed object exists but has changed ID, upate the ID
                 if (placedObject != null && placedObject.QualifiedItemId != info.QualifiedItemId)
                 {
-                    itemsPlacedByPlayer.RemoveAt(i);
+                    Monitor.Log($"{placedObject.QualifiedItemId}", LogLevel.Debug);
+                    itemsPlacedByPlayer[i].QualifiedItemId = placedObject.QualifiedItemId;
                     continue;
                 }
+
+                // If the placed object no longer exists in this location...
+                if (placedObject == null && !location.terrainFeatures.TryGetValue(info.Position, out TerrainFeature feature))
+                {
+                    // Check the location's object list for a match
+                    bool wasRelocated = false;
+                    foreach ((Vector2 localObjectPosition, Object localObject) in location.objects.Pairs)
+                    {
+                        if (localObject.QualifiedItemId == info.QualifiedItemId && !localObject.modData.TryGetValue(relocatedObjectKey, out string value))
+                        {
+                            itemsPlacedByPlayer[i].Position = localObjectPosition;
+                            localObject.modData[relocatedObjectKey] = "true";
+                            wasRelocated = true;
+                            break;
+                        }
+                    }
+
+                    // Remove the placed object if it wasn't relocated
+                    if (!wasRelocated)
+                    {
+                        itemsPlacedByPlayer.RemoveAt(i);
+                        continue;
+                    }
+                }
+
+                // If the object is a wild tree
                 if (info.IsWildTree)
                 {
                     if (location.terrainFeatures.TryGetValue(info.Position, out TerrainFeature tf))
@@ -860,11 +1650,6 @@ namespace ItemRandomizer
                     }
                 }
             }
-
-            helper.Data.WriteSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData", new SaveData
-            {
-                ItemsPlacedByPlayer = itemsPlacedByPlayer
-            });
         }
 
         // Attempt to load randomized mapping and return a bool depending on whether it's successful or not
@@ -883,7 +1668,19 @@ namespace ItemRandomizer
             mappedPants = data.MappedPants;
             mappedShirts = data.MappedShirts;
             mappedHats = data.MappedHats;
+            reverseMappedObjects = data.ReverseMappedObjects.Count == mappedObjects.Count ? data.ReverseMappedObjects : ReverseDictionary(mappedObjects);
+            reverseMappedBooks = data.ReverseMappedBooks.Count == mappedBooks.Count ? data.ReverseMappedBooks : ReverseDictionary(mappedBooks);
+            reverseMappedBigCraftables = data.ReverseMappedBigCraftables.Count == mappedBigCraftables.Count ? data.ReverseMappedBigCraftables : ReverseDictionary(mappedBigCraftables);
+            reverseMappedWeapons = data.ReverseMappedWeapons.Count == mappedWeapons.Count ? data.ReverseMappedWeapons : ReverseDictionary(mappedWeapons);
+            reverseMappedFurniture = data.ReverseMappedFurniture.Count == mappedFurniture.Count ? data.ReverseMappedFurniture : ReverseDictionary(mappedFurniture);
+            reverseMappedBoots = data.ReverseMappedBoots.Count == mappedBoots.Count ? data.ReverseMappedBoots : ReverseDictionary(mappedBoots);
+            reverseMappedPants = data.ReverseMappedPants.Count == mappedPants.Count ? data.ReverseMappedPants : ReverseDictionary(mappedPants);
+            reverseMappedShirts = data.ReverseMappedShirts.Count == mappedShirts.Count ? data.ReverseMappedShirts : ReverseDictionary(mappedShirts);
+            reverseMappedHats = data.ReverseMappedHats.Count == mappedHats.Count ? data.ReverseMappedHats : ReverseDictionary(mappedHats);
             configWhitelist = data.ConfigWhitelist;
+            potentialFlavors = data.PotentialFlavors;
+            if (potentialFlavors.Count == 0)
+                PopulateRandomFlavors();
 
             return true;
         }
@@ -893,13 +1690,17 @@ namespace ItemRandomizer
         {
             var data = helper.Data.ReadSaveData<SaveData>("ArgonMatrix.ItemRandomizer_OtherData");
 
-            if (data != null && data.ItemsPlacedByPlayer is List<PlacedItemInfo>)
+            if (data != null)
             {
-                itemsPlacedByPlayer = data.ItemsPlacedByPlayer;
+                itemsPlacedByPlayer = data.ItemsPlacedByPlayer is not null ? data.ItemsPlacedByPlayer : new();
+                discoveries = data.Discoveries is not null ? data.Discoveries : new();
+                areBundlesRandomized = data.AreBundlesRandomized;
             }
             else
             {
                 itemsPlacedByPlayer = new();
+                discoveries = new();
+                areBundlesRandomized = false;
             }
         }
 
@@ -917,18 +1718,29 @@ namespace ItemRandomizer
             mappedPants.Clear();
             mappedShirts.Clear();
             mappedHats.Clear();
-            configWhitelist.Clear();
+            reverseMappedObjects.Clear();
+            reverseMappedBooks.Clear();
+            reverseMappedBigCraftables.Clear();
+            reverseMappedWeapons.Clear();
+            reverseMappedFurniture.Clear();
+            reverseMappedBoots.Clear();
+            reverseMappedPants.Clear();
+            reverseMappedShirts.Clear();
+            reverseMappedHats.Clear();
+            potentialFlavors.Clear();
+            discoveries.Clear();
 
             if (!clearMappingsOnly)
             {
                 itemsPlacedByPlayer.Clear();
-                currentDebrisOrigins.Clear();
                 placedItemDebrisIds.Clear();
+                configWhitelist.Clear();
+                areBundlesRandomized = false;
             }
         }
 
         // Convert a string to a hash value for randomization purposes using FNV-1a Hash algorithm
-        private static uint HashString(string itemId)
+        public static uint HashString(string itemId)
         {
             uint hash = FNV_OffsetBasis;
             foreach (char c in itemId)
