@@ -320,7 +320,7 @@ namespace ItemRandomizer
             {
                 if (debris != null && ItemMapper.currentDebrisOrigins.Count > 0)
                 {
-                    string qualifiedDebrisId = ItemRegistry.QualifyItemId(debris.itemId.ToString());
+                    if (debris.item != null)
 
                     for (int i = ItemMapper.itemsPlacedByPlayer.Count - 1; i >= 0; i--)
                     {
